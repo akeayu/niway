@@ -163,7 +163,7 @@ for target in targets:
   node=parents.get(node)
  row=next((item for item in chain if item.attrib.get("resource-id","").endswith("/item_root")),None)
  chosen=row or next((item for item in chain if item.attrib.get("clickable","false").lower()=="true"),target)
- match=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",chosen.attrib.get("bounds",""))
+ match=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",chosen.attrib.get("bounds",""))
  if match:
   x1,y1,x2,y2=map(int,match.groups())
   print((x1+x2)//2,(y1+y2)//2)

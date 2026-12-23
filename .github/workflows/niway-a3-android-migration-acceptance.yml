@@ -20,6 +20,11 @@ on:
         type: string
 permissions:
   contents: read
+
+# Keep only the newest candidate validation active for this branch.
+concurrency:
+  group: niway-a3-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android-migration-acceptance:
     runs-on: ubuntu-latest

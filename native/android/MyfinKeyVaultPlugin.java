@@ -429,10 +429,10 @@ public class MyfinKeyVaultPlugin extends Plugin {
         String activePref = activePreference(database);
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(activePref, null);
-        if (stored == null) {
-            // Backward compatibility: pre-scoped MYFIN installations used one
-            // wrapped key for every database. Keep using it until that database
-            // receives an explicit database-scoped key (for example, on import).
+        if (stored == null && hasDatabaseArtifacts(database)) {
+            // Backward compatibility applies only to an existing legacy file.
+            // A newly created database must receive a fresh database-scoped key
+            // even when an upgraded installation still has the legacy key.
             stored = prefs().getString(ACTIVE, null);
             if (stored != null) trace("ACTIVE_KEY_LEGACY_SHARED_KEY_FALLBACK");
         }

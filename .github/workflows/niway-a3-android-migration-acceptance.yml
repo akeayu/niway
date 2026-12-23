@@ -68,7 +68,7 @@ jobs:
         shell: bash
         env:
           SOURCE_BRANCH: fix/niway-a3-pinned-baseline-validation
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && '71842ce00c6d42855a578dcfbe4685bd1915a2d4' || github.sha }}
+          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'f5d38d396dcfbe0d97800f4c3545b1e783362539' || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -117,7 +117,7 @@ jobs:
       - name: Overlay reviewed NIWAY candidate sources onto pinned checkout
         shell: bash
         env:
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && '71842ce00c6d42855a578dcfbe4685bd1915a2d4' || github.sha }}
+          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'f5d38d396dcfbe0d97800f4c3545b1e783362539' || github.sha }}
           TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
           set -euo pipefail
@@ -132,7 +132,6 @@ jobs:
             native/android/MyfinSmokeMarkerPlugin.java \
             src/security/niway-migration-acceptance-fixtures.ts \
             tests/niway-migration-acceptance-fixtures.test.ts \
-            .github/workflows/niway-a3-android-migration-acceptance.yml \
             capacitor.config.ts \
             capacitor.niway.config.ts; do
             mkdir -p "$(dirname "$path")"

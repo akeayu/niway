@@ -52,7 +52,7 @@ jobs:
         run: npm run check
 
   android-migration-acceptance:
-    name: NIWAY A3 Android migration acceptance (pinned app + PR #32 candidate)
+    name: NIWAY A3 Android migration acceptance (pinned app + PR #33 candidate)
     if: github.event_name == 'pull_request'
     permissions:
       contents: read

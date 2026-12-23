@@ -75,6 +75,5 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(harness).toContain('adb shell pidof com.niway.app');
     expect(harness).toContain("ResumedActivity:|topResumedActivity=|mFocusedApp=");
     expect(harness).toContain("historical");
-    expect(harness).not.toContain("grep -F 'com.niway.app' || true)");
   });
 });

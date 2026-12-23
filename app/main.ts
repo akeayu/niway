@@ -1189,6 +1189,14 @@ function wireEvents() {
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);
       if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await emitNativeSmokeMarker(isV1?"NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS":"NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS");
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&!isV1){
+        // Re-open the already-promoted bundle read-only. The target adapter
+        // verifies both databases without re-importing or changing their rows.
+        const replay=await migrationService.importBundle(selected.serialized,passphrase);
+        if(replay.restoredDatabases.length!==result.restoredDatabases.length)
+          throw new Error("Promoted V2 replay returned an incomplete database inventory.");
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
+      }
       $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
       $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;
       if(await localOwnerVault.hasOwner()){

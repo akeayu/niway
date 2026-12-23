@@ -169,7 +169,7 @@ if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
 saf_marker_count(){
   local count
   count="$(adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -F -c "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" || true)"
-  printf '%s\\n' "${count:-0}"
+  printf '%s' "${count:-0}"
 }
 select_fixture(){
   local filename="$1"

@@ -71,6 +71,10 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(harness).toContain('node.attrib.get("clickable","false").lower()=="true"');
     expect(harness).toContain("wait_for_ui_text 'Files in Downloads'");
     expect(harness).toContain('wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-acceptance-folder.xml" 20');
+    expect(harness).toContain("for attempt in $(seq 1 20); do");
+    expect(harness).toContain('desc=="preview the file "+name');
+    expect(harness).toContain('endswith("/item_root")');
+    expect(harness).toContain('dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"');
     expect(harness).toContain("real ACTION_OPEN_DOCUMENT UI");
     expect(harness).toContain('adb shell pidof com.niway.app');
     expect(harness).toContain("ResumedActivity:|topResumedActivity=|mFocusedApp=");

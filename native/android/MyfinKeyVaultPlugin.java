@@ -467,13 +467,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
             (database != null && database.matches("myfin_business_[a-f0-9]{32}"));
     }
 
-    private org.json.JSONObject requireImportingMigrationJournal(String database) throws Exception {
+    private org.json.JSONObject requireMigrationJournal(String database, boolean allowPromoted) throws Exception {
         if (!isNiwayMigrationDatabase(database))
             throw new IllegalArgumentException("Invalid NIWAY migration database name.");
         java.io.File journalFile = new java.io.File(
             new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
         if (!journalFile.isFile() || journalFile.length() < 2 || journalFile.length() > 1024 * 1024)
-            throw new SecurityException("No active NIWAY migration journal authorizes database-key access.");
+            throw new SecurityException("No NIWAY migration journal authorizes database-key access.");
         byte[] journalBytes = new byte[(int) journalFile.length()];
         try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
             int offset = 0, count;
@@ -484,17 +484,26 @@ public class MyfinKeyVaultPlugin extends Plugin {
         org.json.JSONObject journal = new org.json.JSONObject(
             new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
         org.json.JSONArray databases = journal.optJSONArray("databases");
-        if (!"IMPORTING".equals(journal.optString("status")) ||
-            databases == null || !migrationJsonArrayContains(databases, database))
-            throw new SecurityException("The active migration journal does not authorize this database.");
+        String status = journal.optString("status");
+        boolean authorizedStatus = "IMPORTING".equals(status) ||
+            (allowPromoted && "PROMOTED".equals(status));
+        if (!authorizedStatus || databases == null || !migrationJsonArrayContains(databases, database))
+            throw new SecurityException("The migration journal does not authorize this database in its current state.");
         return journal;
+    }
+
+    private org.json.JSONObject requireImportingMigrationJournal(String database) throws Exception {
+        return requireMigrationJournal(database, false);
     }
 
     @PluginMethod
     public synchronized void getMigrationDatabaseKey(PluginCall call) {
         try {
             String database = call.getString("database", "");
-            requireImportingMigrationJournal(database);
+            // Read-only verification remains authorized after promotion so an
+            // already-promoted bundle can be checked idempotently. Key restore
+            // and rollback cleanup remain restricted to IMPORTING.
+            requireMigrationJournal(database, true);
             String wrapped = prefs().getString(activePreference(database), null);
             if (wrapped == null) throw new IllegalStateException("The recovered NIWAY database key has not been staged.");
             byte[] secret = unwrap(Base64.decode(wrapped, Base64.NO_WRAP));

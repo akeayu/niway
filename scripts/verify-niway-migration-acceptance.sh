@@ -277,8 +277,11 @@ adb uninstall com.niway.app
 cleanup_stable=0
 for attempt in $(seq 1 60); do
   package_path="$(adb shell pm path com.niway.app 2>/dev/null | tr -d '\\r' || true)"
-  activity_refs="$(adb shell dumpsys activity activities 2>/dev/null | grep -F 'com.niway.app' || true)"
-  if [[ -z "$package_path" && -z "$activity_refs" ]]; then
+  app_pid="$(adb shell pidof com.niway.app 2>/dev/null | tr -d '\\r' || true)"
+  # dumpsys retains mLastFocusedRootTask after uninstall; that historical
+  # pointer is not a live activity and must not block a safe reinstall.
+  foreground_refs="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity:|topResumedActivity=|mFocusedApp=' | grep -F 'com.niway.app' || true)"
+  if [[ -z "$package_path" && -z "$app_pid" && -z "$foreground_refs" ]]; then
     cleanup_stable=$((cleanup_stable + 1))
     if [[ "$cleanup_stable" -ge 3 ]]; then break; fi
   else

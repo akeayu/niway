@@ -54,9 +54,6 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(migrationPlugin).toContain('final String fixtureDirectory = "Download/NIWAY-Acceptance/"');
     expect(migrationPlugin).toContain('existingName.replaceFirst(" \\\\(\\\\d+\\\\)(?=\\\\.json$)", "")');
     expect(migrationPlugin).toContain("resolver.delete(previous, null, null)");
-    expect(harness).toContain('if tap_text_once "$filename"; then');
-    expect(harness).toContain('saf-picker-single-tap-ui.xml');
-    expect(harness).toContain("Single-tap and compatibility selection");
     expect(native).toContain('return ACTIVE + "_db_" + database;');
     expect(native).toContain('if (stored == null && hasDatabaseArtifacts(database))');
     expect(native).toContain('stored = prefs().getString(ACTIVE, null);');
@@ -74,6 +71,9 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(main).toContain("await migrationService.importBundle(selected.serialized,passphrase)");
     expect(main).toContain("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
     const harness=await readFile(new URL("../scripts/verify-niway-migration-acceptance.sh",import.meta.url),"utf8");
+    expect(harness).toContain('if tap_text_once "$filename"; then');
+    expect(harness).toContain('saf-picker-single-tap-ui.xml');
+    expect(harness).toContain("Single-tap and compatibility selection");
     expect(harness).toContain('node.attrib.get("clickable","false").lower()=="true"');
     expect(harness).toContain("wait_for_ui_text 'Files in Downloads'");
     expect(harness).toContain('wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-acceptance-folder.xml" 20');

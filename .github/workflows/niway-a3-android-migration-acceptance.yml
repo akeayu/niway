@@ -1,5 +1,6 @@
 name: NIWAY A3 Android migration acceptance
 on:
+  workflow_call:
   push:
     branches:
       - integration/niway-a2-reconciliation

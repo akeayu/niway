@@ -15,7 +15,25 @@ capture_protected_app_inventory(){
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/protected-app-databases-$1.txt"
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/protected-app-database-names-$1.txt"
 }
-trap 'status=$?; if [[ -s "$ARTIFACTS/protected-app-package-before.txt" ]]; then capture_protected_app_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '"'"'*:S'"'"' | grep -F '"'"'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS'"'"' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
+finalize_acceptance_artifacts() {
+  local status=$?
+  if [[ -s "$ARTIFACTS/protected-app-package-before.txt" ]]; then
+    capture_protected_app_inventory after || true
+  fi
+  echo "workflow_exit_code=$status" >> "$REPORT"
+  adb logcat -d > "$ARTIFACTS/logcat-v2-full.txt" 2>/dev/null || true
+  if [[ -s "$ARTIFACTS/logcat-v1-full.txt" ]]; then
+    cat "$ARTIFACTS/logcat-v1-full.txt" "$ARTIFACTS/logcat-v2-full.txt" > "$ARTIFACTS/logcat-full.txt"
+  else
+    cp "$ARTIFACTS/logcat-v2-full.txt" "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true
+  fi
+  if [[ ! -s "$ARTIFACTS/owner-unlock-acceptance.log" ]]; then
+    adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" > "$ARTIFACTS/owner-unlock-acceptance.log" || true
+  fi
+  adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true
+  exit "$status"
+}
+trap finalize_acceptance_artifacts EXIT
 
 V1_APK="$ARTIFACTS/niway-v1-acceptance.apk"
 V2_APK="$ARTIFACTS/niway-migration-candidate.apk"
@@ -191,15 +209,57 @@ wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 24
 adb logcat -d -s MYFIN_KEYVAULT_TRACE:I '*:S' > "$ARTIFACTS/sqlcipher-v1.log"
 grep -Fq "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" "$ARTIFACTS/sqlcipher-v1.log"
 pass "Real V1 personal backup selected through SAF and restored through production service"
+# Preserve the V1 device log before clearing logcat for the independent fresh V2 install.
+adb logcat -d > "$ARTIFACTS/logcat-v1-full.txt"
 adb shell "run-as com.niway.app sh -c 'test -d databases && ls -la databases'" | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
 adb shell "run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort'" | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
 
 # V2 must prove two independently restored encrypted databases and interrupted-import recovery.
 adb shell am force-stop com.niway.app
 adb uninstall com.niway.app
+# Package removal also tears down the old Android activity task asynchronously.
+# Do not reinstall/relaunch until both PackageManager and ActivityManager are settled.
+cleanup_stable=0
+for attempt in $(seq 1 60); do
+  package_path="$(adb shell pm path com.niway.app 2>/dev/null | tr -d '\\r' || true)"
+  activity_refs="$(adb shell dumpsys activity activities 2>/dev/null | grep -F 'com.niway.app' || true)"
+  if [[ -z "$package_path" && -z "$activity_refs" ]]; then
+    cleanup_stable=$((cleanup_stable + 1))
+    if [[ "$cleanup_stable" -ge 3 ]]; then break; fi
+  else
+    cleanup_stable=0
+  fi
+  sleep 1
+done
+if [[ "$cleanup_stable" -lt 3 ]]; then
+  adb shell dumpsys activity activities > "$ARTIFACTS/v2-preinstall-activity-diagnostics.txt" 2>&1 || true
+  adb shell dumpsys package com.niway.app > "$ARTIFACTS/v2-preinstall-package-diagnostics.txt" 2>&1 || true
+  fail "Android did not settle the previous NIWAY uninstall/activity task before the V2 fresh install"
+  exit 1
+fi
 adb install "$V2_APK"
 adb logcat -c
-adb shell monkey -p com.niway.app 1 >/dev/null
+adb shell am start -W -n com.niway.app/.MainActivity
+# Require a stable live app process before interpreting absent migration markers as product failures.
+stable_pid=""
+stable_pid_count=0
+for attempt in $(seq 1 30); do
+  current_pid="$(adb shell pidof com.niway.app 2>/dev/null | tr -d '\\r' || true)"
+  if [[ -n "$current_pid" && "$current_pid" == "$stable_pid" ]]; then
+    stable_pid_count=$((stable_pid_count + 1))
+    if [[ "$stable_pid_count" -ge 3 ]]; then break; fi
+  else
+    stable_pid="$current_pid"
+    stable_pid_count=0
+  fi
+  sleep 1
+done
+if [[ "$stable_pid_count" -lt 3 ]]; then
+  adb logcat -d > "$ARTIFACTS/v2-launch-failure-logcat.txt" 2>&1 || true
+  adb shell dumpsys activity activities > "$ARTIFACTS/v2-launch-failure-activities.txt" 2>&1 || true
+  fail "V2 app process did not remain stable after the fresh install"
+  exit 1
+fi
 wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-v2-first-run"
 wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-v2-fixture-generation" 240
 assert_no_niway_finance_db v2

@@ -1549,7 +1549,7 @@ function wireEvents() {
       const birth=readBirthDate("owner"),displayName=[first,father,last].join(" ");
       const locale=$<HTMLSelectElement>("ownerLocale").value as "am"|"en";
       const session=await localOwnerVault.enroll({displayName,locale,unlockCredential:credential});
-      await openLocalWorkspace(session);
+      await continueAfterLocalOwnerUnlock(session);
       for(const [key,value] of Object.entries({firstName:first,fatherName:father,lastName:last,displayName,email,phone,sex,birthDate:birth.canonical,birthDateCalendar:birth.calendar,birthDateYear:birth.year,birthDateMonth:birth.month,birthDateDay:birth.day,locale}))await saveSetting("profile."+key,value);
       await saveSetting("ui.language",locale);await saveSetting("ui.calendar","ETHIOPIAN");$<HTMLSelectElement>("language").value=locale;$<HTMLSelectElement>("profileLocale").value=locale+"-ET";applyLanguage(locale);
       $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
@@ -1560,7 +1560,7 @@ function wireEvents() {
   $("ownerPinUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
     let authStage = "NATIVE_OWNER_PIN_UNLOCK";
-    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_PIN_UNLOCK";$("ownerPinUnlockForm").reset();await openLocalWorkspace(session);}
+    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_PIN_UNLOCK";$("ownerPinUnlockForm").reset();await continueAfterLocalOwnerUnlock(session);}
     catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
     finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
   });
@@ -1568,7 +1568,7 @@ function wireEvents() {
   $("ownerBiometricUnlock").addEventListener("click",async()=>{
     const button=$<HTMLButtonElement>("ownerBiometricUnlock");button.disabled=true;
     let authStage = "NATIVE_OWNER_BIOMETRIC_UNLOCK";
-    try{const session=await localOwnerVault.unlockWithBiometric();authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_BIOMETRIC_UNLOCK";await openLocalWorkspace(session);}
+    try{const session=await localOwnerVault.unlockWithBiometric();authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_BIOMETRIC_UNLOCK";await continueAfterLocalOwnerUnlock(session);}
     catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or password.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
     finally{button.disabled=false;}
   });
@@ -1603,7 +1603,7 @@ function wireEvents() {
       $("ownerUnlockForm").reset();
       authStage = "ENCRYPTED_WORKSPACE_OPEN_AFTER_PASSWORD_UNLOCK";
       $("authIntro").textContent="Opening encrypted workspace…";
-      await openLocalWorkspace(session);
+      await continueAfterLocalOwnerUnlock(session);
       console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
     }catch(error){
       await localOwnerVault.lock().catch(()=>undefined);
@@ -1893,6 +1893,21 @@ async function refreshLocalSecuritySettings() {
       ?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device.")
       :(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
 }
+async function continueAfterLocalOwnerUnlock(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession):Promise<void> {
+  localOwnerId=session.owner.ownerId;
+  if(localFirstBuild) {
+    const journal=await niwayMigrationBridge.getJournal();
+    if(journal?.status==="IMPORTING") {
+      await showNiwayMigrationGate();
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1") {
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS");
+        scheduleNiwayAcceptanceImport();
+      }
+      return;
+    }
+  }
+  await openLocalWorkspace(session);
+}
 async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
   if(!(await localOwnerVault.isUnlocked()))throw new Error("The native owner vault did not confirm an unlocked session.");
   localOwnerId=session.owner.ownerId;
@@ -1952,10 +1967,22 @@ async function startAuthentication() {
         await showLocalOwnerGate(false);
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
       }else if(prior.status==="IMPORTING"){
-        await showNiwayMigrationGate();
-        if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
-          await emitNativeSmokeMarker("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS");
-        scheduleNiwayAcceptanceImport();
+        if(!(await localOwnerVault.hasOwner())) {
+          await showLocalOwnerGate(false);
+          throw new Error("The interrupted NIWAY migration requires the existing local owner profile before it can resume.");
+        }
+        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1") {
+          const currentSession=await localOwnerVault.currentSession();
+          const session=currentSession&&await localOwnerVault.isUnlocked()
+            ? currentSession
+            : await localOwnerVault.unlock({ownerId:"",unlockCredential:"MYFIN-CI-owner-passphrase-2026"});
+          await continueAfterLocalOwnerUnlock(session);
+          if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
+            await emitNativeSmokeMarker("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS");
+        } else {
+          // Production resume requires the user's normal password, PIN, or biometric.
+          await showLocalOwnerGate(true);
+        }
       }else if(prior.status==="PROMOTED"){
         const missing=await niwayMigrationBridge.missingPromotedDatabases();
         if(missing.length)await showNiwayMigrationGate();

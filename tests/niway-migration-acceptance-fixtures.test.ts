@@ -70,6 +70,18 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(main).toContain('import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&!isV1');
     expect(main).toContain("await migrationService.importBundle(selected.serialized,passphrase)");
     expect(main).toContain("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
+    expect(main).toContain("async function continueAfterLocalOwnerUnlock");
+    expect(main).toContain('journal?.status==="IMPORTING"');
+    expect(main).toContain('localOwnerVault.unlock({ownerId:"",unlockCredential:"MYFIN-CI-owner-passphrase-2026"})');
+    expect(main).toContain("NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS");
+    expect(main).toContain("await continueAfterLocalOwnerUnlock(session)");
+    const restartStart=main.indexOf('}else if(prior.status==="IMPORTING"){');
+    const restartEnd=main.indexOf('}else if(prior.status==="PROMOTED"){',restartStart);
+    const restartFlow=main.slice(restartStart,restartEnd);
+    expect(restartStart).toBeGreaterThan(-1);
+    expect(restartEnd).toBeGreaterThan(restartStart);
+    expect(restartFlow.indexOf("localOwnerVault.unlock(")).toBeLessThan(restartFlow.indexOf("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"));
+    expect(report).toContain('("scenario_5_restart_resume", ["NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS", "NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS"])');
     const harness=await readFile(new URL("../scripts/verify-niway-migration-acceptance.sh",import.meta.url),"utf8");
     expect(harness).toContain('if tap_text_once "$filename"; then');
     expect(harness).toContain('saf-picker-single-tap-ui.xml');

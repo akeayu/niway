@@ -1,5 +1,5 @@
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
-import { AndroidKeystoreSecretProvider, type RecoveryEnvelopeV1 } from "./android-keystore.js";
+import { AndroidKeystoreSecretProvider, emitNativeSmokeMarker, type RecoveryEnvelopeV1 } from "./android-keystore.js";
 import { AndroidLocalOwnerVault } from "./android-owner-vault.js";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../storage/capacitor.js";
 import { AndroidNiwayMigrationAdapter, writeNiwayAcceptanceFixtureToDownloads } from "./niway-migration-android.js";
@@ -91,6 +91,6 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
   }
   if(fixtureKeyFingerprints.size!==fixturePlan.length)
     throw new Error("NIWAY acceptance fixture did not prove one independent SQLCipher key per database.");
-  console.info("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
+  await emitNativeSmokeMarker("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
   console.info("NIWAY_MIGRATION_FIXTURES_READY:PASS");
 }

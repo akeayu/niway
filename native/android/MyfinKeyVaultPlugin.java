@@ -210,6 +210,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             return "niway_acceptance_personal_source_wrapped_database_key";
         if ("niway_acceptance_business_source".equals(database))
             return "niway_acceptance_business_source_wrapped_database_key";
+        // Do not widen this mapping to arbitrary database names.
         return ACTIVE;
     }
     private String pendingPreference(String database) {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# Device evidence remains mandatory; this harness only repairs adb-shell invocation.
 ARTIFACTS="acceptance-artifacts"
 mkdir -p "$ARTIFACTS"
 REPORT="$ARTIFACTS/acceptance-report.txt"

@@ -203,6 +203,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private String activePreference(String database) {
+        // The current migration format restores one shared database key for the
+        // personal and business workspaces. Keep source fixtures on this slot only
+        // until their disposable databases and key have been exported and discarded.
         return ACTIVE;
     }
     private String pendingPreference(String database) {
@@ -408,8 +411,11 @@ public class MyfinKeyVaultPlugin extends Plugin {
             (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
             prefs().getBoolean("niway_acceptance_fixture_mode", false);
         if (acceptanceFixtureMode) {
-            if (!isAcceptanceFixtureDatabase(database))
-                throw new SecurityException("Acceptance fixture mode is restricted to the two synthetic NIWAY test databases.");
+            // Synthetic source fixtures are always permitted in this debug-only mode.
+            // Real NIWAY target names are permitted only after a durable PROMOTED
+            // journal explicitly lists the database and its encrypted file exists.
+            if (!isAcceptanceFixtureDatabase(database) && !isPromotedMigrationTarget(database))
+                throw new SecurityException("Acceptance fixture mode permits only exact synthetic sources or journal-promoted migration targets.");
         } else {
             requireOwnerUnlocked();
             if (database != null && database.startsWith("myfin_business_")) requireBusinessPassword(database);
@@ -501,6 +507,43 @@ public class MyfinKeyVaultPlugin extends Plugin {
     static boolean isAcceptanceFixtureDatabase(String database) {
         return "niway_acceptance_personal_source".equals(database) ||
             "niway_acceptance_business_source".equals(database);
+    }
+
+    /** Exact destination names permitted only after the migration journal is promoted. */
+    static boolean isMigrationTargetDatabase(String database) {
+        return "myfin_finance_v2".equals(database) ||
+            (database != null && database.matches("myfin_business_[a-f0-9]{32}"));
+    }
+
+    /**
+     * Acceptance-mode destination access is not a general production-key bypass:
+     * it requires a real encrypted target file and a durable PROMOTED journal
+     * that lists that exact destination database.
+     */
+    private boolean isPromotedMigrationTarget(String database) throws Exception {
+        if (!isMigrationTargetDatabase(database)) return false;
+        java.io.File targetFile = databaseFile(database);
+        if (!targetFile.isFile()) return false;
+
+        java.io.File journalFile = new java.io.File(
+            new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
+        if (!journalFile.isFile() || journalFile.length() > 1024 * 1024) return false;
+
+        byte[] journalBytes = new byte[(int) journalFile.length()];
+        try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
+            int offset = 0, count;
+            while (offset < journalBytes.length &&
+                (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) {
+                offset += count;
+            }
+            if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
+        }
+
+        org.json.JSONObject journal = new org.json.JSONObject(
+            new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
+        org.json.JSONArray databases = journal.optJSONArray("databases");
+        return "PROMOTED".equals(journal.optString("status")) &&
+            migrationJsonArrayContains(databases, database);
     }
 
     @PluginMethod

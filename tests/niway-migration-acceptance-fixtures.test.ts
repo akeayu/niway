@@ -81,7 +81,6 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(restartStart).toBeGreaterThan(-1);
     expect(restartEnd).toBeGreaterThan(restartStart);
     expect(restartFlow.indexOf("localOwnerVault.unlock(")).toBeLessThan(restartFlow.indexOf("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"));
-    expect(report).toContain('("scenario_5_restart_resume", ["NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS", "NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS"])');
     const harness=await readFile(new URL("../scripts/verify-niway-migration-acceptance.sh",import.meta.url),"utf8");
     expect(harness).toContain('if tap_text_once "$filename"; then');
     expect(harness).toContain('saf-picker-single-tap-ui.xml');
@@ -102,6 +101,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(harness).toContain("printf '%s' \"${count:-0}\"");
     expect(harness).toContain("marker_after > marker_before");
     const report=await readFile(new URL("../scripts/generate-niway-acceptance-report.py",import.meta.url),"utf8");
+    expect(report).toContain('("scenario_5_restart_resume", ["NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS", "NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS"])');
     expect(report).toContain("evidence_log = v1_log if scenario ==");
     expect(report).toContain("ANR in com");
     expect(report).toContain("V Capacitor:");

@@ -56,5 +56,10 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(fixtures).toContain("await emitNativeSmokeMarker(\"NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS\")");
     const markerPlugin=await readFile(new URL("../native/android/MyfinSmokeMarkerPlugin.java",import.meta.url),"utf8");
     expect(markerPlugin).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
+    const harness=await readFile(new URL("../scripts/verify-niway-migration-acceptance.sh",import.meta.url),"utf8");
+    expect(harness).toContain('node.attrib.get("clickable","false").lower()=="true"');
+    expect(harness).toContain("wait_for_ui_text 'Files in Downloads'");
+    expect(harness).toContain('wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-acceptance-folder.xml" 20');
+    expect(harness).toContain("real ACTION_OPEN_DOCUMENT UI");
   });
 });

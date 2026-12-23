@@ -132,6 +132,7 @@ jobs:
             native/android/MyfinSmokeMarkerPlugin.java \
             src/security/niway-migration-acceptance-fixtures.ts \
             tests/niway-migration-acceptance-fixtures.test.ts \
+            .github/workflows/niway-a3-android-migration-acceptance.yml \
             capacitor.config.ts \
             capacitor.niway.config.ts; do
             mkdir -p "$(dirname "$path")"

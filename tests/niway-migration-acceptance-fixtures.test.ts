@@ -49,6 +49,8 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(native).toContain('return ACTIVE + "_db_" + database;');
     expect(native).toContain('stored = prefs().getString(ACTIVE, null);');
     expect(native).toContain('requireImportingMigrationJournal(database);');
+    expect(native).toContain('requireMigrationJournal(database, true);');
+    expect(native).toContain('(allowPromoted && "PROMOTED".equals(status))');
     expect(native).toContain('prefs().getString(activePreference(database), null);');
     expect(fixtures).toContain("fixtureKeyFingerprints.has(keyFingerprint)");
     expect(fixtures).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");

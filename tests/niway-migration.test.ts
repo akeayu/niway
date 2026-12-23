@@ -51,6 +51,26 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   expect(target.promoteStaging).toHaveBeenCalledTimes(2);
  });
 
+ it("does not re-trigger interruption injection when resuming an already verified database",async()=>{
+  const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,restored}=targetHarness();
+  const firstAttempt:string[]=[];
+  const interrupted=new NiwayMigrationService(undefined,target,async database=>{
+   firstAttempt.push(database);
+   throw new Error("simulated process interruption after durable verification");
+  });
+  await expect(interrupted.importBundle(serialized,passphrase)).rejects.toThrow(/simulated process interruption/);
+  expect(firstAttempt).toEqual([inventory[1].database]);
+  expect((await target.getStagingState())?.verified).toEqual([inventory[1].database]);
+
+  const resumedDatabases:string[]=[];
+  const resumed=new NiwayMigrationService(undefined,target,async database=>{resumedDatabases.push(database);});
+  const result=await resumed.importBundle(serialized,passphrase);
+  expect(result.restoredDatabases).toHaveLength(2);
+  expect(resumedDatabases).toEqual([inventory[0].database]);
+  expect(restored.size).toBe(2);
+  expect(target.promoteStaging).toHaveBeenCalledOnce();
+ });
+ 
  it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
   const serialized=await createV1Backup(),{target,restored}=targetHarness();
   const result=await new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,passphrase);

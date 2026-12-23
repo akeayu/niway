@@ -22,4 +22,6 @@ jobs:
           gh api --method POST repos/akeayu/niway/actions/workflows/niway-a3-android-migration-acceptance.yml/dispatches \
             -f ref="$REF_NAME" \
             -f inputs[target_sha]="$TARGET_SHA"
-          echo "Dispatched NIWAY Android acceptance for exact target SHA: $TARGET_SHA"
+          echo "NIWAY_A3_TARGET_SHA=$TARGET_SHA"
+          echo "NIWAY_A3_SOURCE_BRANCH=fix/niway-a3-pinned-baseline-validation"
+          echo "Dispatched NIWAY Android acceptance with the reviewed resume correction and exact frozen baseline."

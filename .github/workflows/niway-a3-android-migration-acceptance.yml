@@ -1,4 +1,5 @@
 name: NIWAY A3 Android migration acceptance
+# Push validates the event SHA; manual dispatch accepts only its explicit target_sha.
 on:
   push:
     branches:

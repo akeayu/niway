@@ -47,6 +47,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(fixtureAllowlistCode).not.toContain('"myfin_finance_v2"');
     expect(fixtureAllowlistCode).not.toContain('"myfin_business_0123456789abcdef0123456789abcdef"');
     expect(native).toContain('return ACTIVE + "_db_" + database;');
+    expect(native).toContain('if (stored == null && hasDatabaseArtifacts(database))');
     expect(native).toContain('stored = prefs().getString(ACTIVE, null);');
     expect(native).toContain('requireImportingMigrationJournal(database);');
     expect(native).toContain('requireMigrationJournal(database, true);');

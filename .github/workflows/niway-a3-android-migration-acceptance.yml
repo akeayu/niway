@@ -68,7 +68,7 @@ jobs:
         shell: bash
         env:
           SOURCE_BRANCH: fix/niway-a3-pinned-baseline-validation
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'f5d38d396dcfbe0d97800f4c3545b1e783362539' || github.sha }}
+          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'a71997acfc3a93f7b3f098ccff90720b0b35250b' || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -117,7 +117,7 @@ jobs:
       - name: Overlay reviewed NIWAY candidate sources onto pinned checkout
         shell: bash
         env:
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'f5d38d396dcfbe0d97800f4c3545b1e783362539' || github.sha }}
+          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'a71997acfc3a93f7b3f098ccff90720b0b35250b' || github.sha }}
           TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
           set -euo pipefail

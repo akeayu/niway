@@ -11,12 +11,10 @@ scenario_log(){ adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' > "$ARTIFACT
 capture_protected_app_inventory(){
   adb shell pm path com.myfin.app | tee "$ARTIFACTS/protected-app-package-$1.txt"
   adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/protected-app-sentinel-$1.sha256"
-  # Keep the remote shell program quoted as one adb-shell argument. Without
-  # this outer quoting, Android's /system/bin/sh sees "then" as a top-level token.
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/protected-app-databases-$1.txt"
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/protected-app-database-names-$1.txt"
 }
-trap 'status=$?; if [[ -s "$ARTIFACTS/protected-app-package-before.txt" ]]; then capture_protected_app_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F 'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
+trap 'status=$?; if [[ -s "$ARTIFACTS/protected-app-package-before.txt" ]]; then capture_protected_app_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '"'"'*:S'"'"' | grep -F '"'"'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS'"'"' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
 
 V1_APK="$ARTIFACTS/niway-v1-acceptance.apk"
 V2_APK="$ARTIFACTS/niway-migration-candidate.apk"
@@ -29,8 +27,7 @@ test -x "$AAPT"
 "$AAPT" dump badging "$V2_APK" | grep -F "package: name='com.niway.app'"
 pass "APK identity check: isolated protected application baseline and NIWAY acceptance candidates have distinct package IDs"
 
-# Install a synthetic CI-only protected application debug build. Never uninstall, clear, or import
-# production protected application data; all commands are scoped to this disposable GitHub emulator.
+# Install only a synthetic CI fixture in this disposable GitHub emulator.
 adb install "$BASELINE"
 adb shell monkey -p com.myfin.app 1 >/dev/null
 sleep 3
@@ -55,10 +52,6 @@ capture_protected_app_inventory before
 sha256sum "$BASELINE" | tee "$ARTIFACTS/protected-app-debug-baseline-apk.sha256"
 pass "Synthetic protected application debug baseline package, sentinel, and SQLite inventories captured"
 
-# Keep the synthetic MYFIN package and its data installed for the final
-# byte-for-byte comparison, but stop its WebView/render process before NIWAY
-# starts. Running both WebViews concurrently on the constrained emulator caused
-# system-wide input-dispatch ANRs before DocumentsUI could enumerate Downloads.
 adb shell am force-stop com.myfin.app
 sleep 2
 adb shell pm path com.myfin.app | grep -q 'package:'
@@ -125,8 +118,6 @@ def visit(node, ancestors):
  return False
 if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
   if [ -z "$coords" ]; then return 1; fi
-  # A long press enters DocumentsUI's explicit selection mode. A normal tap
-  # on the grid card opens the JSON preview (ACTION_VIEW), not the SAF result.
   read -r x y <<< "$coords"
   adb shell input swipe "$x" "$y" "$x" "$y" 1100
   sleep 2
@@ -134,9 +125,6 @@ if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
 }
 select_fixture(){
   local filename="$1"
-  # Navigate only when the requested fixture is not already visible. Keep every
-  # action bounded: repeated taps previously reopened the preview and cycled
-  # the picker for several minutes without ever selecting a document.
   if ! dump_ui | grep -Fq "$filename"; then
     tap_text_once "Show roots" || true
     tap_text_once "Downloads" || true
@@ -148,20 +136,13 @@ select_fixture(){
     fail "Fixture $filename was not visible in DocumentsUI after bounded navigation"
     return 1
   fi
-
   if ! long_press_fixture "$filename"; then
     dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"
     fail "Could not locate the DocumentsUI row for $filename"
     return 1
   fi
   dump_ui > "$ARTIFACTS/saf-picker-selection-mode.xml"
-
-  # Depending on DocumentsUI version, the confirmation control is labelled
-  # Open or Select. Tap it once only after long-press has entered selection
-  # mode; then require the app's native ACTION_OPEN_DOCUMENT result marker.
-  if ! tap_text_once "Open"; then
-    tap_text_once "Select" || true
-  fi
+  if ! tap_text_once "Open"; then tap_text_once "Select" || true; fi
   for attempt in $(seq 1 20); do
     if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
       scenario_log "scenario-saf-selection"
@@ -169,9 +150,6 @@ select_fixture(){
     fi
     sleep 1
   done
-
-  # Some picker builds expose the selected row to Enter rather than a labelled
-  # action. Try once, then stop and preserve diagnostics instead of looping.
   adb shell input keyevent 66
   sleep 2
   if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
@@ -196,8 +174,6 @@ assert_no_niway_finance_db(){
   return 1
 }
 
-# Scenario 1/4/5: real V1 SAF selection and encrypted restore through the app's
-# production button, native ACTION_OPEN_DOCUMENT callback, and migration service.
 adb logcat -c
 adb install "$V1_APK"
 adb shell monkey -p com.niway.app 1 >/dev/null
@@ -214,11 +190,10 @@ wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 24
 adb logcat -d -s MYFIN_KEYVAULT_TRACE:I '*:S' > "$ARTIFACTS/sqlcipher-v1.log"
 grep -Fq "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" "$ARTIFACTS/sqlcipher-v1.log"
 pass "Real V1 personal backup selected through SAF and restored through production service"
-adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
-adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && ls -la databases'" | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort'" | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
 
-# Scenario 2/3/5: fresh NIWAY debug install for V2. The app intentionally stops
-# after its first real database has been imported, verified, and journaled.
+# V2 must prove two independently restored encrypted databases and interrupted-import recovery.
 adb shell am force-stop com.niway.app
 adb uninstall com.niway.app
 adb install "$V2_APK"
@@ -241,19 +216,16 @@ select_fixture "niway-acceptance-v2.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-resume"
 wait_marker "NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS" "scenario-v2-restored" 300
 pass "V2 personal and business databases restored, individually verified, and promoted after resume"
-adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
-adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && ls -la databases'" | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort'" | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
 
-# Scenario 6: prove the separate protected application debug installation and deterministic
-# database/data baseline remain byte-for-byte unchanged after both restore paths.
 capture_protected_app_inventory after
 diff -u "$ARTIFACTS/protected-app-package-before.txt" "$ARTIFACTS/protected-app-package-after.txt"
 diff -u "$ARTIFACTS/protected-app-sentinel-before.sha256" "$ARTIFACTS/protected-app-sentinel-after.sha256"
 diff -u "$ARTIFACTS/protected-app-databases-before.txt" "$ARTIFACTS/protected-app-databases-after.txt"
 diff -u "$ARTIFACTS/protected-app-database-names-before.txt" "$ARTIFACTS/protected-app-database-names-after.txt"
 adb shell pm list packages | grep -E 'package:(com\\.myfin\\.app|com\\.niway\\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
-pass "protected application package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores"
-
+pass "Protected application package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores"
 pass "ACCEPTANCE COMPLETE: SAF selection; durable multi-database journal; interrupted restore/restart/resume; no premature empty DB; V1 restore; V2 multi-DB restore; protected application preservation"
 echo "candidate_apk_sha256=$(cut -d' ' -f1 niway-migration-apk-sha256.txt)" | tee -a "$REPORT"
 echo "v1_apk_sha256=$(cut -d' ' -f1 "$ARTIFACTS/niway-v1-apk-sha256.txt")" | tee -a "$REPORT"

@@ -215,19 +215,42 @@ public final class MyfinMigrationPlugin extends Plugin {
             byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
             if (bytes.length < 64 || bytes.length > MAX_BUNDLE_BYTES)
                 throw new IllegalArgumentException("Acceptance fixture size is outside the supported range.");
+            android.content.ContentResolver resolver = getContext().getContentResolver();
+            final String fixtureDirectory = "Download/NIWAY-Acceptance/";
+            // V1 and V2 run under separate installs, but public Downloads survives
+            // package removal. Remove exact and provider-suffixed copies from this
+            // dedicated CI fixture folder before writing the current install's keys.
+            String selection = MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+            try (android.database.Cursor cursor = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME},
+                selection, new String[]{fixtureDirectory}, null)) {
+                if (cursor == null) throw new IllegalStateException("Unable to inspect the NIWAY acceptance fixture folder.");
+                int idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
+                int nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
+                while (cursor.moveToNext()) {
+                    String existingName = cursor.getString(nameColumn);
+                    String normalizedName = existingName.replaceFirst(" \\(\\d+\\)(?=\\.json$)", "");
+                    if (!name.equals(normalizedName)) continue;
+                    Uri previous = android.content.ContentUris.withAppendedId(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(idColumn));
+                    if (resolver.delete(previous, null, null) != 1)
+                        throw new IllegalStateException("Unable to replace a prior NIWAY acceptance fixture.");
+                }
+            }
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
             values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/NIWAY-Acceptance");
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            destination = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (destination == null) throw new IllegalStateException("Android did not allocate a Downloads fixture.");
-            try (OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+            try (OutputStream output = resolver.openOutputStream(destination, "w")) {
                 if (output == null) throw new IllegalStateException("Android did not open the acceptance fixture output.");
                 output.write(bytes); output.flush();
             }
             ContentValues publish = new ContentValues(); publish.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            getContext().getContentResolver().update(destination, publish, null, null);
+            resolver.update(destination, publish, null, null);
             JSObject response = new JSObject(); response.put("saved", true); response.put("bytes", bytes.length);
             call.resolve(response);
         } catch (Exception error) {

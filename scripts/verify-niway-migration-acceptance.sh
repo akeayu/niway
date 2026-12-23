@@ -230,6 +230,29 @@ sys.exit(0 if ok else 1)'; then
       fi
     fi
   fi
+  # ACTION_OPEN_DOCUMENT normally returns the chosen document on a single
+  # row tap. The older long-press path is only a fallback because modern
+  # DocumentsUI item_root rows are clickable but may not be long-clickable.
+  local marker_before marker_after
+  marker_before="$(saf_marker_count)"
+  if tap_text_once "$filename"; then
+    for attempt in $(seq 1 20); do
+      marker_after="$(saf_marker_count)"
+      if (( marker_after > marker_before )); then
+        scenario_log "scenario-saf-selection"
+        return 0
+      fi
+      sleep 1
+    done
+  fi
+  dump_ui > "$ARTIFACTS/saf-picker-single-tap-ui.xml"
+  ui="$(dump_ui)"
+  if ! printf '%s' "$ui" | grep -Fq "$filename"; then
+    # A single tap may have opened a preview; return to the directory before
+    # using the compatibility selection gesture.
+    adb shell input keyevent 4
+    wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-after-preview-back.xml" 12 || true
+  fi
   if ! long_press_fixture "$filename"; then
     dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"
     fail "Could not locate the DocumentsUI row for $filename"
@@ -238,8 +261,6 @@ sys.exit(0 if ok else 1)'; then
   dump_ui > "$ARTIFACTS/saf-picker-selection-mode.xml"
   # A previous V2 selection marker remains in logcat across process restart.
   # Only accept a new marker emitted for this exact ACTION_OPEN_DOCUMENT result.
-  local marker_before marker_after
-  marker_before="$(saf_marker_count)"
   if ! tap_text_once "Open"; then tap_text_once "Select" || true; fi
   for attempt in $(seq 1 20); do
     marker_after="$(saf_marker_count)"
@@ -259,7 +280,7 @@ sys.exit(0 if ok else 1)'; then
   dump_ui > "$ARTIFACTS/saf-picker-final-ui.xml"
   adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-final-activity.txt" 2>&1 || true
   adb logcat -d -s ActivityTaskManager:I DocumentsUI:D '*:S' > "$ARTIFACTS/saf-picker-final-log.txt" 2>&1 || true
-  fail "Long-press selection did not return $filename through ACTION_OPEN_DOCUMENT"
+  fail "Single-tap and compatibility selection did not return $filename through ACTION_OPEN_DOCUMENT"
   return 1
 }
 assert_no_niway_finance_db(){

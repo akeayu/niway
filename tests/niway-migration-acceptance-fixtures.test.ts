@@ -51,6 +51,12 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(migrationPlugin).toContain("MIGRATION_IO_EXECUTOR.execute(() -> {");
     expect(migrationPlugin).toContain("output.getFD().sync();");
     expect(migrationPlugin).toContain("PICK_FILE_COPY_COMPLETE bytes=");
+    expect(migrationPlugin).toContain('final String fixtureDirectory = "Download/NIWAY-Acceptance/"');
+    expect(migrationPlugin).toContain('existingName.replaceFirst(" \\\\(\\\\d+\\\\)(?=\\\\.json$)", "")');
+    expect(migrationPlugin).toContain("resolver.delete(previous, null, null)");
+    expect(harness).toContain('if tap_text_once "$filename"; then');
+    expect(harness).toContain('saf-picker-single-tap-ui.xml');
+    expect(harness).toContain("Single-tap and compatibility selection");
     expect(native).toContain('return ACTIVE + "_db_" + database;');
     expect(native).toContain('if (stored == null && hasDatabaseArtifacts(database))');
     expect(native).toContain('stored = prefs().getString(ACTIVE, null);');

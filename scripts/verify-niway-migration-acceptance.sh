@@ -142,6 +142,7 @@ wait_for_text(){
   return 1
 }
 wait_for_documentsui(){
+  # DocumentsUI may launch after the app's fixture-ready marker on a fresh install.
   local timeout="${1:-30}"
   for attempt in $(seq 1 "$timeout"); do
     if adb shell dumpsys activity activities | grep -Fq "com.android.documentsui/.picker.PickActivity" &&

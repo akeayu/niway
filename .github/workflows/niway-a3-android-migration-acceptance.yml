@@ -7,6 +7,10 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
     branches:
       - fix/niway-a3-android-target-sha
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+    branches:
+      - fix/niway-a3-android-target-sha
   workflow_dispatch:
     inputs:
       target_sha:
@@ -41,7 +45,7 @@ jobs:
           elif [[ "$EVENT_NAME" == "push" ]]; then
             SHA="$EVENT_SHA"
             [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Push event supplied an invalid github.sha"; exit 1; }
-          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+          elif [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "pull_request_target" ]]; then
             SHA="$PULL_REQUEST_TARGET_SHA"
             [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Pull request validation target is not a 40-character SHA"; exit 1; }
           else
@@ -54,6 +58,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
       - name: Verify exact checkout
         run: |
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
@@ -62,9 +67,12 @@ jobs:
         shell: bash
         env:
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          unset GH_TOKEN AUTH_HEADER
           git show "$SOURCE_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
           git show "$SOURCE_SHA:scripts/verify-niway-migration-acceptance.sh" > scripts/verify-niway-migration-acceptance.sh
           chmod +x scripts/verify-niway-migration-acceptance.sh

@@ -690,9 +690,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             call.resolve(ret);
             trace("KEYSTORE_DIAGNOSTICS_CALL_RESOLVED level=" + level);
         } catch (Exception e) {
-            trace("KEYSTORE_DIAGNOSTICS_ERROR " + e.getClass().getSimpleName() + " message=" + String.valueOf(e.getMessage()));
-            call.reject("Unable to inspect MYFIN Android Keystore security level: " +
-                e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()), e);
+            trace("KEYSTORE_DIAGNOSTICS_ERROR type=" + e.getClass().getSimpleName());
+            call.reject("Unable to inspect MYFIN Android Keystore security level.", e);
         }
     }
 
@@ -765,7 +764,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             call.resolve(ret);
             trace("VERIFY_DATABASE_KEY_RESOLVED");
         } catch (Exception e) {
-            trace("VERIFY_DATABASE_KEY_ERROR " + e.getClass().getSimpleName() + " message=" + String.valueOf(e.getMessage()));
+            trace("VERIFY_DATABASE_KEY_ERROR type=" + e.getClass().getSimpleName());
             call.reject("SQLCipher database-key verification failed.", e);
         } finally {
             if (database != null) database.close();

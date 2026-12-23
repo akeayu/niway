@@ -26,11 +26,13 @@ def valid_inventory(p, phase):
 
 def build(p):
     p.mkdir(parents=True, exist_ok=True)
-    log = read(p / "logcat-full.txt")
+    v1_log = read(p / "logcat-v1-full.txt")
+    v2_log = read(p / "logcat-v2-full.txt")
     owner_log = read(p / "owner-unlock-acceptance.log")
     results=[]
     for scenario, markers in SCENARIOS:
-        missing=[m for m in markers if m not in log]
+        evidence_log = v1_log if scenario == "scenario_1_v1_saf_restore" else v2_log
+        missing=[m for m in markers if m not in evidence_log]
         if scenario == "scenario_1_v1_saf_restore":
             if "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" not in read(p / "sqlcipher-v1.log"):
                 missing.append("SQLCipher integrity verification completion")
@@ -69,15 +71,25 @@ def validate(p):
     payload=build(p)
     failures=[]
     log=read(p/"logcat-full.txt")
-    if not log or "NIWAY_MIGRATION" not in log: failures.append("missing real device migration logcat")
-    if "VERIFY_DATABASE_KEY_ERROR" in log or "VERIFY_DATABASE_KEY_ERROR" in read(p / "sqlcipher-v1.log"): failures.append("SQLCipher verification recorded an error")
+    v1_log=read(p/"logcat-v1-full.txt")
+    v2_log=read(p/"logcat-v2-full.txt")
+    if not v1_log or "NIWAY_MIGRATION" not in v1_log:
+        failures.append("missing V1-phase real device migration logcat")
+    if not v2_log or "NIWAY_MIGRATION" not in v2_log:
+        failures.append("missing V2-phase real device migration logcat")
+    if "VERIFY_DATABASE_KEY_ERROR" in log or "VERIFY_DATABASE_KEY_ERROR" in read(p / "sqlcipher-v1.log"):
+        failures.append("SQLCipher verification recorded an error")
+    if re.search(r"ANR in com\.niway\.app|Application Not Responding", log, re.I):
+        failures.append("Android reported an NIWAY application ANR")
+    if re.search(r'V Capacitor:.*"(?:passphrase|secret|oldSecret|newSecret)"\\s*:', log, re.I):
+        failures.append("Capacitor bridge logs contain a sensitive credential/key payload")
     if not (p/"owner-unlock-acceptance.log").is_file() or "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" not in read(p/"owner-unlock-acceptance.log"):
         failures.append("owner unlock was not proven before SQLCipher verification")
     for x in payload["scenarios"]:
         if x["status"]!="PASS": failures.append(x["id"]+": "+", ".join(x["evidence"].get("missing",[])))
     if failures:
         print("EVIDENCE_GATE=FAIL")
-        print("\n".join("- "+x for x in failures))
+        print("\\n".join("- "+x for x in failures))
         return 1
     print("EVIDENCE_GATE=PASS: six device-evidenced scenarios and unchanged protected-app inventories")
     return 0
@@ -85,24 +97,36 @@ def validate(p):
 def self_test():
     with tempfile.TemporaryDirectory() as td:
         p=pathlib.Path(td)
-        (p/"acceptance-report.txt").write_text("PASS: all six scenarios passed\n")
-        (p/"logcat-full.txt").write_text("\n".join(m for _,ms in SCENARIOS for m in ms)+"\nVERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\n")
+        (p/"acceptance-report.txt").write_text("PASS: all six scenarios passed\\n")
+        v1_markers = SCENARIOS[0][1]
+        v2_markers = [marker for _, markers in SCENARIOS[1:] for marker in markers]
+        (p/"logcat-v1-full.txt").write_text("\\n".join(v1_markers)+"\\nVERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\\n")
+        (p/"logcat-v2-full.txt").write_text("\\n".join(v2_markers)+"\\n")
+        (p/"logcat-full.txt").write_text(read(p/"logcat-v1-full.txt")+read(p/"logcat-v2-full.txt"))
         (p/"sqlcipher-v1.log").write_text("VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\\n")
-        (p/"owner-unlock-acceptance.log").write_text("NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS\n")
-        (p/"v2-fresh-install-database-check.txt").write_text("PERSONAL_DATABASE_ABSENT=PASS\n")
-        (p/"v2-restored-database-inventory.txt").write_text("personalSQLite.db\nbusinessSQLite.db\n")
-        (p/"v2-restored-database-checksums.txt").write_text("a"*64+"  personalSQLite.db\n"+"b"*64+"  businessSQLite.db\n")
+        (p/"owner-unlock-acceptance.log").write_text("NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS\\n")
+        (p/"v2-fresh-install-database-check.txt").write_text("PERSONAL_DATABASE_ABSENT=PASS\\n")
+        (p/"v2-restored-database-inventory.txt").write_text("personalSQLite.db\\nbusinessSQLite.db\\n")
+        (p/"v2-restored-database-checksums.txt").write_text("a"*64+"  personalSQLite.db\\n"+"b"*64+"  businessSQLite.db\\n")
         for phase in ("before","after"):
-            (p/f"protected-app-package-{phase}.txt").write_text("package:/data/app/com.myfin.app/base.apk\n")
-            (p/f"protected-app-sentinel-{phase}.sha256").write_text("c"*64+"  sentinel.json\n")
-            (p/f"protected-app-databases-{phase}.txt").write_text("d"*64+"  fixture.sqlite\n")
-            (p/f"protected-app-database-names-{phase}.txt").write_text("fixture.sqlite\n")
+            (p/f"protected-app-package-{phase}.txt").write_text("package:/data/app/com.myfin.app/base.apk\\n")
+            (p/f"protected-app-sentinel-{phase}.sha256").write_text("c"*64+"  sentinel.json\\n")
+            (p/f"protected-app-databases-{phase}.txt").write_text("d"*64+"  fixture.sqlite\\n")
+            (p/f"protected-app-database-names-{phase}.txt").write_text("fixture.sqlite\\n")
         payload=build(p)
         assert all(x["status"]=="PASS" for x in payload["scenarios"]), payload
-        # A fabricated prose report must never make absent runtime markers pass.
-        (p/"logcat-full.txt").write_text("NO_DEVICE_MARKERS\n")
+        # A combined log cannot let V1 markers prove V2 scenarios.
+        (p/"logcat-v2-full.txt").write_text("NO_V2_MARKERS\\n")
+        payload=build(p)
+        assert all(x["status"]!="PASS" for x in payload["scenarios"][1:5]), payload
+        # Absent runtime markers must block acceptance regardless of prose reports.
+        (p/"logcat-v1-full.txt").write_text("NO_DEVICE_MARKERS\\n")
+        (p/"logcat-v2-full.txt").write_text("NO_DEVICE_MARKERS\\n")
+        (p/"logcat-full.txt").write_text("NO_DEVICE_MARKERS\\n")
         payload=build(p)
         assert all(x["status"]!="PASS" for x in payload["scenarios"][:5]), payload
+        assert re.search(r"ANR in com\.niway\.app|Application Not Responding","ANR in com.niway.app",re.I)
+        assert re.search(r'V Capacitor:.*"(?:passphrase|secret)"\\s*:', 'V Capacitor: callback {"secret":"redacted"}', re.I)
     print("NIWAY_ACCEPTANCE_REPORT_SELF_TEST=PASS")
     return 0
 

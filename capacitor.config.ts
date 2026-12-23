@@ -7,6 +7,8 @@ const config: CapacitorConfig = {
   appId: "com.myfin.app",
   appName: "NIWAY",
   webDir: "www-app",
+  // Never mirror plugin arguments, recovery passphrases, or SQLCipher keys to Logcat.
+  loggingBehavior: "none",
   plugins: {
     CapacitorSQLite: {
       androidIsEncryption: true,

@@ -166,6 +166,11 @@ if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
   sleep 2
   return 0
 }
+saf_marker_count(){
+  local count
+  count="$(adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -F -c "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" || true)"
+  printf '%s\\n' "${count:-0}"
+}
 select_fixture(){
   local filename="$1"
   local ui=""
@@ -216,9 +221,14 @@ sys.exit(0 if ok else 1)'; then
     return 1
   fi
   dump_ui > "$ARTIFACTS/saf-picker-selection-mode.xml"
+  # A previous V2 selection marker remains in logcat across process restart.
+  # Only accept a new marker emitted for this exact ACTION_OPEN_DOCUMENT result.
+  local marker_before marker_after
+  marker_before="$(saf_marker_count)"
   if ! tap_text_once "Open"; then tap_text_once "Select" || true; fi
   for attempt in $(seq 1 20); do
-    if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+    marker_after="$(saf_marker_count)"
+    if (( marker_after > marker_before )); then
       scenario_log "scenario-saf-selection"
       return 0
     fi
@@ -226,7 +236,8 @@ sys.exit(0 if ok else 1)'; then
   done
   adb shell input keyevent 66
   sleep 2
-  if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+  marker_after="$(saf_marker_count)"
+  if (( marker_after > marker_before )); then
     scenario_log "scenario-saf-selection"
     return 0
   fi

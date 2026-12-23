@@ -89,6 +89,11 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(native).not.toContain("String.valueOf(e.getMessage())");
     const workflow=await readFile(new URL("../.github/workflows/niway-a3-android-migration-acceptance.yml",import.meta.url),"utf8");
     expect(workflow).toContain("NIWAY_A3_SOURCE_OVERLAY_SHA");
+    expect(workflow).toContain("pull_request_target:");
+    expect(workflow).toContain('"pull_request_target"');
+    expect(workflow).toContain("persist-credentials: false");
+    expect(workflow).toContain("AUTH_HEADER");
+
     expect(workflow).toContain("NIWAY_A3_PINNED_CHECKOUT_PRESERVED=PASS");
     expect(workflow).toContain("source-overlay-manifest.sha256");
     expect(workflow.indexOf("Build deterministic protected-app preservation baseline")).toBeLessThan(workflow.indexOf("Overlay reviewed NIWAY candidate sources onto pinned checkout"));

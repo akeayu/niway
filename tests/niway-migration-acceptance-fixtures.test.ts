@@ -53,6 +53,8 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(native).toContain('(allowPromoted && "PROMOTED".equals(status))');
     expect(native).toContain('prefs().getString(activePreference(database), null);');
     expect(fixtures).toContain("fixtureKeyFingerprints.has(keyFingerprint)");
-    expect(fixtures).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
+    expect(fixtures).toContain("await emitNativeSmokeMarker(\"NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS\")");
+    const markerPlugin=await readFile(new URL("../native/android/MyfinSmokeMarkerPlugin.java",import.meta.url),"utf8");
+    expect(markerPlugin).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
   });
 });

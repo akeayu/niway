@@ -46,7 +46,11 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect((fixtureAllowlistCode.match(/\.equals\(database\)/g) ?? [])).toHaveLength(2);
     expect(fixtureAllowlistCode).not.toContain('"myfin_finance_v2"');
     expect(fixtureAllowlistCode).not.toContain('"myfin_business_0123456789abcdef0123456789abcdef"');
-    expect(native).toContain('!"myfin_finance_v2".equals(database)');
-    expect(native).toContain('database.matches("myfin_business_[a-f0-9]{32}")');
+    expect(native).toContain('return ACTIVE + "_db_" + database;');
+    expect(native).toContain('stored = prefs().getString(ACTIVE, null);');
+    expect(native).toContain('requireImportingMigrationJournal(database);');
+    expect(native).toContain('prefs().getString(activePreference(database), null);');
+    expect(fixtures).toContain("fixtureKeyFingerprints.has(keyFingerprint)");
+    expect(fixtures).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
   });
 });

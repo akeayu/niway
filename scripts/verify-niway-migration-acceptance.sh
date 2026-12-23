@@ -221,7 +221,7 @@ select_fixture(){
         adb shell input swipe 8 900 760 900 350
         sleep 1
       done
-      if [[ "$roots_open" -ne 1 ]] || ! wait_for_ui_text 'text="Downloads"' "$ARTIFACTS/saf-picker-root-list.xml" 5; then
+      if [[ "$roots_open" -ne 1 ]] || ! wait_for_ui_text 'Downloads' "$ARTIFACTS/saf-picker-root-list.xml" 5; then
         ui="$(dump_ui)"
         printf '%s\\n' "$ui" > "$ARTIFACTS/saf-picker-root-list-failed.xml"
         adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-root-list-activity.txt" 2>&1 || true

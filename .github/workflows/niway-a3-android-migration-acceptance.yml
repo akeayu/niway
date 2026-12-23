@@ -3,13 +3,18 @@ on:
   push:
     branches:
       - integration/niway-a2-reconciliation
-      - fix/niway-a3-android-target-sha
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - fix/niway-a3-android-target-sha
     paths:
-      - .github/workflows/niway-a3-android-migration-acceptance.yml
-      - scripts/verify-niway-migration-acceptance.sh
+      - .github/workflows/**
+      - app/**
+      - native/android/**
+      - src/security/**
+      - capacitor*.config.ts
+      - scripts/**
+      - tests/**
   workflow_dispatch:
     inputs:
       target_sha:
@@ -18,6 +23,11 @@ on:
         type: string
 permissions:
   contents: read
+
+# Keep only the newest candidate validation active for this branch.
+concurrency:
+  group: niway-a3-android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   android-migration-acceptance:
     runs-on: ubuntu-latest
@@ -56,15 +66,19 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
           echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
-      - name: Load corrected evidence reporter from workflow revision
+      - name: Load acceptance scripts from exact PR source commit
         shell: bash
         env:
-          WORKFLOW_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git show "$WORKFLOW_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git show "$SOURCE_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
+          git show "$SOURCE_SHA:scripts/verify-niway-migration-acceptance.sh" > scripts/verify-niway-migration-acceptance.sh
+          chmod +x scripts/verify-niway-migration-acceptance.sh
           python3 -m py_compile scripts/generate-niway-acceptance-report.py
+          bash -n scripts/verify-niway-migration-acceptance.sh
+          echo "NIWAY_A3_SOURCE_SHA=$SOURCE_SHA"
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -74,11 +88,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Install dependencies and run TypeScript/unit checks
-        run: |
-          npm install --no-audit --no-fund
-          npm run check
-          python3 scripts/generate-niway-acceptance-report.py --self-test
+      - name: Install Node dependencies before building pinned protected app
+        run: npm install --no-audit --no-fund
       - name: Build deterministic protected-app preservation baseline
         run: |
           set -euo pipefail
@@ -95,6 +106,38 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/protected-app-debug-baseline.apk
           sha256sum acceptance-artifacts/protected-app-debug-baseline.apk | tee acceptance-artifacts/protected-app-debug-baseline.sha256
           rm -rf android
+      - name: Overlay reviewed NIWAY candidate sources onto pinned checkout
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          mkdir -p acceptance-artifacts
+          : > acceptance-artifacts/source-overlay-manifest.sha256
+          echo "NIWAY_A3_SOURCE_OVERLAY_SHA=$SOURCE_SHA" | tee acceptance-artifacts/source-overlay-source.txt
+          for path in \
+            app/main.ts \
+            native/android/MyfinKeyVaultPlugin.java \
+            native/android/MyfinMigrationPlugin.java \
+            native/android/MyfinSmokeMarkerPlugin.java \
+            src/security/niway-migration-acceptance-fixtures.ts \
+            tests/niway-migration-acceptance-fixtures.test.ts \
+            capacitor.config.ts \
+            capacitor.niway.config.ts; do
+            mkdir -p "$(dirname "$path")"
+            git show "$SOURCE_SHA:$path" > "$path"
+            sha256sum "$path" >> acceptance-artifacts/source-overlay-manifest.sha256
+          done
+          echo "NIWAY_A3_SOURCE_OVERLAY_MANIFEST=PASS"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "NIWAY_A3_PINNED_CHECKOUT_PRESERVED=PASS"
+      - name: Validate overlaid NIWAY source and run regression suite
+        run: |
+          set -euo pipefail
+          npm run check
+          python3 scripts/generate-niway-acceptance-report.py --self-test
       - name: Generate separate NIWAY Android application identity
         run: |
           cp capacitor.niway.config.ts capacitor.config.ts

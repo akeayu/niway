@@ -4,6 +4,12 @@ on:
     branches:
       - integration/niway-a2-reconciliation
       - fix/niway-a3-android-target-sha
+  pull_request:
+    branches:
+      - fix/niway-a3-android-target-sha
+    paths:
+      - .github/workflows/niway-a3-android-migration-acceptance.yml
+      - scripts/verify-niway-migration-acceptance.sh
   workflow_dispatch:
     inputs:
       target_sha:
@@ -24,6 +30,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_SHA: ${{ inputs.target_sha }}
           EVENT_SHA: ${{ github.sha }}
+          PULL_REQUEST_TARGET_SHA: dcd4172348458d14788a47826dfa269784109684
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
@@ -32,6 +39,9 @@ jobs:
           elif [[ "$EVENT_NAME" == "push" ]]; then
             SHA="$EVENT_SHA"
             [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Push event supplied an invalid github.sha"; exit 1; }
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            SHA="$PULL_REQUEST_TARGET_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Pull request validation target is not a 40-character SHA"; exit 1; }
           else
             echo "Unsupported event: $EVENT_NAME" >&2
             exit 1

@@ -45,10 +45,20 @@ def build(p):
         if scenario == "scenario_3_v2_multidatabase_restore":
             inv = read(p / "v2-restored-database-inventory.txt")
             hashes = read(p / "v2-restored-database-checksums.txt")
-            if len([x for x in inv.splitlines() if "SQLite.db" in x]) < 2:
-                missing.append("two restored database inventory entries")
-            if len(re.findall(r"\b[0-9a-fA-F]{64}\b", hashes)) < 2:
-                missing.append("two restored database SHA-256 values")
+            inventory_names = set(re.findall(r"([A-Za-z0-9_.-]+SQLite\.db)\s*$", inv, re.M))
+            checksum_rows = re.findall(r"\b([0-9a-fA-F]{64})\s+(.+?)\s*$", hashes, re.M)
+            checksum_names = {pathlib.Path(name).name for _, name in checksum_rows}
+            if len(inventory_names) < 2:
+                missing.append("two distinct restored database inventory entries")
+            if len(checksum_rows) < 2 or len({digest.lower() for digest, _ in checksum_rows}) < 2:
+                missing.append("two distinct restored database SHA-256 records")
+            if len(inventory_names) < 2 or not inventory_names.issubset(checksum_names):
+                missing.append("a matching SHA-256 record for each restored database inventory entry")
+            integrity_count = len(re.findall(r"VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE", v2_log))
+            if integrity_count < 2:
+                missing.append("two successful SQLCipher integrity-verification completions")
+            if "VERIFY_DATABASE_KEY_ERROR" in v2_log:
+                missing.append("SQLCipher verification error-free V2 log")
         results.append({"id":scenario,"status":"PASS" if not missing else "NOT_PROVEN",
                          "evidence":{"required_markers":markers,"missing":missing}})
     before=valid_inventory(p,"before")
@@ -101,12 +111,12 @@ def self_test():
         v1_markers = SCENARIOS[0][1]
         v2_markers = [marker for _, markers in SCENARIOS[1:] for marker in markers]
         (p/"logcat-v1-full.txt").write_text("\n".join(v1_markers)+"\nVERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\n")
-        (p/"logcat-v2-full.txt").write_text("\n".join(v2_markers)+"\n")
+        (p/"logcat-v2-full.txt").write_text("\n".join(v2_markers)+"\n"+"VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\n"*2)
         (p/"logcat-full.txt").write_text(read(p/"logcat-v1-full.txt")+read(p/"logcat-v2-full.txt"))
         (p/"sqlcipher-v1.log").write_text("VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\n")
         (p/"owner-unlock-acceptance.log").write_text("NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS\n")
         (p/"v2-fresh-install-database-check.txt").write_text("PERSONAL_DATABASE_ABSENT=PASS\n")
-        (p/"v2-restored-database-inventory.txt").write_text("personalSQLite.db\nbusinessSQLite.db\n")
+        (p/"v2-restored-database-inventory.txt").write_text("-rw------- 1 u0_a142 u0_a142 4096 personalSQLite.db\n-rw------- 1 u0_a142 u0_a142 4096 businessSQLite.db\n")
         (p/"v2-restored-database-checksums.txt").write_text("a"*64+"  personalSQLite.db\n"+"b"*64+"  businessSQLite.db\n")
         for phase in ("before","after"):
             (p/f"protected-app-package-{phase}.txt").write_text("package:/data/app/com.myfin.app/base.apk\n")

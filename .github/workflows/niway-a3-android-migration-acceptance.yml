@@ -71,8 +71,11 @@ jobs:
           java-version: "21"
       - name: Install dependencies and run TypeScript/unit checks
         run: |
+          set -euo pipefail
           npm install --no-audit --no-fund
-          npm run check
+          npm run typecheck
+          mkdir -p test-results
+          npm test -- --reporter=default --reporter=junit --outputFile=test-results/niway-vitest.junit.xml
           python3 scripts/generate-niway-acceptance-report.py --self-test
       - name: Build deterministic protected-app preservation baseline
         run: |
@@ -191,6 +194,7 @@ jobs:
             niway-migration-apk-sha256.txt
             acceptance-artifacts/niway-v1-apk-sha256.txt
             acceptance-artifacts/**
+            test-results/niway-vitest.junit.xml
             !acceptance-artifacts/**/*.tmp
           if-no-files-found: error
           retention-days: 14

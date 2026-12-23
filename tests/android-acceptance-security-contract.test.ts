@@ -106,20 +106,36 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(fixtures).toContain("writeNiwayAcceptanceFixtureToDownloads(");
   });
 
-  it("restricts native acceptance fixture mode to the two exact synthetic source databases", async () => {
+  it("restricts debug fixture mode to exact synthetic sources and journal-promoted migration targets", async () => {
     const keyVault = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
-    const start = keyVault.indexOf("static boolean isAcceptanceFixtureDatabase(String database)");
-    expect(start).toBeGreaterThanOrEqual(0);
-    const body = keyVault.slice(start, keyVault.indexOf("\n    }", start));
-    expect(body).toContain('"niway_acceptance_personal_source".equals(database)');
-    expect(body).toContain('"niway_acceptance_business_source".equals(database)');
-    expect(body.match(/\.equals\(database\)/g)).toHaveLength(2);
-    expect(body).not.toContain("startsWith");
-    expect(body).not.toContain("matches(");
-    expect(body).not.toContain('"myfin_finance_v2"');
-    expect(body).not.toContain('"myfin_business_');
-    expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database))");
+    const sourceStart = keyVault.indexOf("static boolean isAcceptanceFixtureDatabase(String database)");
+    expect(sourceStart).toBeGreaterThanOrEqual(0);
+    const sourceBody = keyVault.slice(sourceStart, keyVault.indexOf("\n    }", sourceStart));
+    expect(sourceBody).toContain('"niway_acceptance_personal_source".equals(database)');
+    expect(sourceBody).toContain('"niway_acceptance_business_source".equals(database)');
+    expect(sourceBody.match(/\.equals\(database\)/g)).toHaveLength(2);
+    expect(sourceBody).not.toContain("startsWith");
+    expect(sourceBody).not.toContain("matches(");
+
+    const targetStart = keyVault.indexOf("static boolean isMigrationTargetDatabase(String database)");
+    expect(targetStart).toBeGreaterThanOrEqual(0);
+    const targetBody = keyVault.slice(targetStart, keyVault.indexOf("\n    }", targetStart));
+    expect(targetBody).toContain('"myfin_finance_v2".equals(database)');
+    expect(targetBody).toContain('database.matches("myfin_business_[a-f0-9]{32}")');
+    expect(targetBody).not.toContain("startsWith");
+
+    expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database) && !isPromotedMigrationTarget(database))");
+    expect(keyVault).toContain('"PROMOTED".equals(journal.optString("status"))');
+    expect(keyVault).toContain("migrationJsonArrayContains(databases, database)");
+    expect(keyVault).toContain("if (!targetFile.isFile()) return false;");
     expect(keyVault).toContain("requireOwnerUnlocked();");
+  });
+
+  it("passes Android run-as database inventory scripts as one quoted remote-shell argument", async () => {
+    const script = await readRepoFile("scripts/verify-niway-migration-acceptance.sh");
+    expect(script).toContain('adb shell "run-as com.niway.app sh -c \'test -d databases && ls -la databases\'"');
+    expect(script).toContain('v1-restored-database-checksums.txt');
+    expect(script).toContain('v2-restored-database-checksums.txt');
   });
   it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
     const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");

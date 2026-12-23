@@ -214,8 +214,8 @@ wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 24
 adb logcat -d -s MYFIN_KEYVAULT_TRACE:I '*:S' > "$ARTIFACTS/sqlcipher-v1.log"
 grep -Fq "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" "$ARTIFACTS/sqlcipher-v1.log"
 pass "Real V1 personal backup selected through SAF and restored through production service"
-adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
-adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && ls -la databases'" | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort'" | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
 
 # Scenario 2/3/5: fresh NIWAY debug install for V2. The app intentionally stops
 # after its first real database has been imported, verified, and journaled.
@@ -241,8 +241,8 @@ select_fixture "niway-acceptance-v2.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-resume"
 wait_marker "NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS" "scenario-v2-restored" 300
 pass "V2 personal and business databases restored, individually verified, and promoted after resume"
-adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
-adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && ls -la databases'" | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
+adb shell "run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort'" | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
 
 # Scenario 6: prove the separate protected application debug installation and deterministic
 # database/data baseline remain byte-for-byte unchanged after both restore paths.

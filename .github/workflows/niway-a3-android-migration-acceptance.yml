@@ -72,6 +72,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          mkdir -p acceptance-artifacts
           AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote origin "refs/heads/$SOURCE_BRANCH" > acceptance-artifacts/source-branch-head.txt
           ACTUAL_SOURCE_SHA="$(cut -f1 acceptance-artifacts/source-branch-head.txt)"

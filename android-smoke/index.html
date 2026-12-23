@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101827" />
+    <title>MYFIN Android storage verification</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101827; color: #f4f7fb; }
+      body { margin: 0; padding: 24px; }
+      main { max-width: 560px; margin: 24px auto; padding: 24px; border: 1px solid #334155; border-radius: 18px; background: #172235; }
+      h1 { margin-top: 0; font-size: 1.55rem; }
+      p { color: #cbd5e1; line-height: 1.5; }
+      button { width: 100%; min-height: 52px; border: 0; border-radius: 12px; padding: 12px 16px; background: #3b82f6; color: white; font-size: 1rem; font-weight: 700; }
+      button:disabled { opacity: .45; }
+      #export-result { min-height: 3em; overflow-wrap: anywhere; }
+      #status { white-space: pre-wrap; overflow-wrap: anywhere; color: #93c5fd; font-size: .82rem; }
+      .note { font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>MYFIN encrypted backup verification</h1>
+      <p id="intro">The Android storage test is running. When the encrypted export is ready, use the button below to choose a location such as Downloads or Google Drive.</p>
+      <button id="export-backup" type="button" disabled>Export encrypted backup</button>
+      <p id="export-result" class="note" role="status" aria-live="polite">Waiting for encrypted backup…</p>
+      <p class="note">Only synthetic verification data is included. Keep the exported file safe before uninstalling or clearing app data.</p>
+      <details>
+        <summary>Technical verification output</summary>
+        <pre id="status" role="status" aria-live="polite">MYFIN_ANDROID_SMOKE:STARTING</pre>
+      </details>
+    </main>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

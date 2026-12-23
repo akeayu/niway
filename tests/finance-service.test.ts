@@ -1,0 +1,311 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
+import { applyMigrations, type SqliteDatabase } from "../src/storage/sqlite.js";
+import { FinanceService } from "../src/finance/finance-service.js";
+import { BudgetService } from "../src/finance/budget-service.js";
+import type { AsyncSqliteDatabase, SqlRunResult, SqlValue } from "../src/storage/capacitor.js";
+
+class AsyncNodeSqlite implements AsyncSqliteDatabase {
+  constructor(private readonly native: DatabaseSync) {}
+  async execute(sql:string):Promise<void>{this.native.exec(sql);}
+  async run(sql:string,values:readonly SqlValue[]=[]):Promise<SqlRunResult>{
+    const result=this.native.prepare(sql).run(...values);
+    return {changes:Number(result.changes),...(result.lastInsertRowid===undefined?{}:{lastId:Number(result.lastInsertRowid)})};
+  }
+  async query<T extends object>(sql:string,values:readonly SqlValue[]=[]):Promise<readonly T[]>{
+    return this.native.prepare(sql).all(...values) as T[];
+  }
+  async transaction<T>(work:(db:AsyncSqliteDatabase)=>Promise<T>):Promise<T>{
+    this.native.exec("BEGIN IMMEDIATE");
+    try{const result=await work(this);this.native.exec("COMMIT");return result;}
+    catch(error){try{this.native.exec("ROLLBACK");}catch{}throw error;}
+  }
+  async close():Promise<void>{this.native.close();}
+}
+
+class FaultingSqlite implements AsyncSqliteDatabase {
+  constructor(private readonly inner:AsyncSqliteDatabase,private readonly fail:(sql:string)=>boolean){}
+  execute(sql:string):Promise<void>{return this.inner.execute(sql);}
+  run(sql:string,values:readonly SqlValue[]=[]):Promise<SqlRunResult>{
+    if(this.fail(sql))throw new Error("injected durable-storage interruption");
+    return this.inner.run(sql,values);
+  }
+  query<T extends object>(sql:string,values:readonly SqlValue[]=[]):Promise<readonly T[]>{return this.inner.query<T>(sql,values);}
+  transaction<T>(work:(db:AsyncSqliteDatabase)=>Promise<T>):Promise<T>{
+    return this.inner.transaction(tx=>work(new FaultingSqlite(tx,this.fail)));
+  }
+  close():Promise<void>{return this.inner.close();}
+}
+
+async function migrate(native:DatabaseSync):Promise<void>{
+  const db=native as unknown as SqliteDatabase;
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql"].map(async id=>({
+    id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
+  })));
+  applyMigrations(db,migrations);
+}
+
+describe("durable finance accounts and transactions",()=>{
+  let native:DatabaseSync;
+  let service:FinanceService;
+  beforeEach(async()=>{
+    native=new DatabaseSync(":memory:");
+    await migrate(native);
+    service=new FinanceService(new AsyncNodeSqlite(native));
+    await service.initialize(["personal","business"]);
+  });
+  afterEach(()=>native.close());
+
+  const transactionInput=(overrides:Partial<{
+    entityId:"personal"|"business";type:"income"|"expense";amount:string;accountId:string;
+    category:string;note:string;effectiveDate:string;calendarSystem:"ETHIOPIAN"|"GREGORIAN";idempotencyKey:string;
+  }>={})=>({
+    entityId:"personal" as const,type:"income" as const,amount:"1250.75",
+    accountId:"cash",category:"Salary",note:"Monthly salary",
+    effectiveDate:"2026-12-12",idempotencyKey:"retry-key-0001",...overrides
+  });
+
+  async function cashAccount():Promise<string>{
+    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset");
+    if(!cash)throw new Error("personal cash account missing");
+    return cash.id;
+  }
+
+  it("creates a personal workspace by default and does not provision a business before registration",async()=>{
+    const fresh=new DatabaseSync(":memory:");
+    await migrate(fresh);
+    const personalFirst=new FinanceService(new AsyncNodeSqlite(fresh));
+    await personalFirst.initialize();
+    const entities=fresh.prepare("SELECT id FROM entities ORDER BY id").all() as {id:string}[];
+    expect(entities.map(x=>x.id)).toEqual(["personal"]);
+    expect(await personalFirst.listAccounts("business")).toHaveLength(0);
+    expect((await personalFirst.listAccounts("personal")).length).toBeGreaterThan(0);
+    fresh.close();
+  });
+
+  it("creates a distinct chart for each explicitly registered business entity",async()=>{
+    const entityId="business:"+globalThis.crypto.randomUUID();
+    await service.initialize([entityId]);
+    const business=await service.listAccounts(entityId);
+    const personal=await service.listAccounts("personal");
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="1100"&&account.name.includes("Trade receivables"))).toBe(true);
+    expect(business.map(account=>account.id)).not.toEqual(personal.map(account=>account.id));
+    expect(await service.listAccounts("business:"+globalThis.crypto.randomUUID())).toHaveLength(0);
+  });
+
+  it("seeds distinct personal and business charts while preserving workspace isolation",async()=>{
+    const personal=await service.listAccounts("personal");
+    const business=await service.listAccounts("business");
+    expect(personal.some(account=>account.code==="1030"&&account.name.includes("Digital wallet"))).toBe(true);
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="2110"&&account.name.includes("VAT payable"))).toBe(true);
+    expect(personal.some(account=>account.code==="2110")).toBe(false);
+    expect(business.some(account=>account.code==="1030")).toBe(false);
+    expect(personal.map(account=>account.code+":"+account.name)).not.toEqual(business.map(account=>account.code+":"+account.name));
+    await service.initialize();
+    expect((await service.listAccounts("personal")).length).toBe(personal.length);
+    expect((await service.listAccounts("business")).length).toBe(business.length);
+  });
+
+  it("corrects a posted transaction with one immutable balanced reversal",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"income",amount:"125.75",accountId:cash,category:"Test income",note:"Original entry",effectiveDate:"2026-12-12",idempotencyKey:"correction-original-001"});
+    const reversal=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(reversal.reversesEntryId).toBe(original.id);
+    expect(reversal.status).toBe("posted");
+    expect(reversal.lines).toHaveLength(original.lines.length);
+    expect(reversal.lines.map(line=>[line.accountId,line.debitMinor.toString(),line.creditMinor.toString()]).sort())
+      .toEqual(original.lines.map(line=>[line.accountId,line.creditMinor.toString(),line.debitMinor.toString()]).sort());
+    const replay=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(replay.id).toBe(reversal.id);
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-14","correction-reversal-002"))
+      .rejects.toThrow(/already has a posted correction reversal/i);
+    const entries=await service.listTransactions("personal");
+    expect(entries.filter(entry=>entry.id===original.id||entry.id===reversal.id)).toHaveLength(2);
+  });
+
+  it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
+    const fresh=new DatabaseSync(":memory:");
+    await migrate(fresh);
+    let accountInsertCount=0;
+    const failing=new FaultingSqlite(new AsyncNodeSqlite(fresh),sql=>{
+      if(sql.startsWith("INSERT INTO accounts"))return ++accountInsertCount===2;
+      return false;
+    });
+    await expect(new FinanceService(failing).initialize()).rejects.toThrow(/injected durable-storage interruption/i);
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:0});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:0});
+    const recovered=new FinanceService(new AsyncNodeSqlite(fresh));
+    await recovered.initialize(["personal","business"]);
+    await recovered.initialize(["personal","business"]);
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({
+      count:(await recovered.listAccounts("personal")).length+(await recovered.listAccounts("business")).length
+    });
+    fresh.close();
+  });
+
+  it("seeds the five standard accounting classes and common asset/liability accounts",async()=>{
+    const accounts=await service.listAccounts("personal");
+    expect(new Set(accounts.map(account=>account.accountType))).toEqual(new Set(["asset","liability","equity","income","expense"]));
+    expect(accounts.map(account=>account.name)).toContain("ጥሬ ገንዘብ");
+    expect(accounts.some(account=>account.name.includes("የባንክ"))).toBe(true);
+    expect(accounts.some(account=>account.accountType==="liability")).toBe(true);
+  });
+
+  it("records Ethiopian calendar provenance while keeping canonical Gregorian dates",async()=>{
+    const cash=await cashAccount();
+    const posted=await service.recordTransaction(transactionInput({accountId:cash,calendarSystem:"ETHIOPIAN"}));
+    expect(posted.calendarSystem).toBe("ETHIOPIAN");
+    expect(posted.calendarAlgorithmVersion).toBe("ec-jdn-beyene-kudlek-1");
+    expect(posted.effectiveDate).toBe("2026-12-12");
+    expect(native.prepare("SELECT calendar_system FROM journal_entries WHERE id=?").get(posted.id)).toMatchObject({calendar_system:"ETHIOPIAN"});
+  });
+
+  it("creates separate personal and business account spaces",async()=>{
+    const personal=await service.listAccounts("personal");
+    const business=await service.listAccounts("business");
+    expect(personal.map(x=>x.name)).toContain("ጥሬ ገንዘብ");
+    expect(business.map(x=>x.name)).toContain("ጥሬ ገንዘብ");
+    const created=await service.createAccount({entityId:"business",name:"Business Bank",accountType:"asset",currency:"ETB"});
+    expect(created.entityId).toBe("business");
+    expect((await service.listAccounts("personal")).some(x=>x.id===created.id)).toBe(false);
+  });
+
+  it("enforces immutable account identity and soft deactivation",async()=>{
+    const account=await service.createAccount({entityId:"personal",name:"Lifecycle Test",accountType:"asset",currency:"ETB"});
+    expect(await service.deactivateAccount("personal",account.id)).toBe(true);
+    expect(await service.deactivateAccount("personal",account.id)).toBe(false);
+    expect((await service.listAccounts("personal")).some(x=>x.id===account.id)).toBe(false);
+    expect(()=>native.prepare("UPDATE accounts SET name='Changed' WHERE id=?").run(account.id)).toThrow(/identity fields are immutable/i);
+    expect(()=>native.prepare("DELETE FROM accounts WHERE id=?").run(account.id)).toThrow(/cannot be deleted/i);
+  });
+
+  it("posts transfers between active asset accounts as balanced double-entry journals",async()=>{
+    const source=await cashAccount();
+    const destination=await service.createAccount({entityId:"personal",name:"Transfer Destination",accountType:"asset",currency:"ETB"});
+    const posted=await service.recordTransaction({entityId:"personal",type:"transfer",amount:"25.50",accountId:source,targetAccountId:destination.id,category:"Transfer",idempotencyKey:"transfer-test-001"});
+    expect(posted.lines).toMatchObject([
+      {accountId:destination.id,debitMinor:2550n,creditMinor:0n},
+      {accountId:source,debitMinor:0n,creditMinor:2550n}
+    ]);
+    expect((await service.listTransactions("personal")).filter(x=>x.type==="transfer")).toHaveLength(1);
+  });
+
+  it("persists balanced income and expense journals and reloads them after service recreation",async()=>{
+    const cash=await cashAccount();
+    const incomeEntry=await service.recordTransaction(transactionInput({accountId:cash}));
+    const expenseEntry=await service.recordTransaction(transactionInput({accountId:cash,type:"expense",amount:"125.50",category:"Food",note:"Market",idempotencyKey:"expense-key-0001"}));
+    expect(native.prepare("SELECT name,account_type FROM accounts WHERE id=?").get(incomeEntry.lines.find(line=>line.accountId!==cash)!.accountId)).toMatchObject({name:"Salary",account_type:"income"});
+    expect(native.prepare("SELECT name,account_type FROM accounts WHERE id=?").get(expenseEntry.lines.find(line=>line.accountId!==cash)!.accountId)).toMatchObject({name:"Food",account_type:"expense"});
+    const entries=native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE entity_id='personal' AND status='posted'").get() as {count:number};
+    expect(entries.count).toBe(2);
+    const imbalance=native.prepare("SELECT COUNT(*) AS count FROM (SELECT journal_entry_id,currency,SUM(debit_minor) d,SUM(credit_minor) c FROM journal_lines GROUP BY journal_entry_id,currency HAVING d<>c)").get() as {count:number};
+    expect(imbalance.count).toBe(0);
+    const reloaded=new FinanceService(new AsyncNodeSqlite(native));
+    const transactions=await reloaded.listTransactions("personal");
+    expect(transactions).toHaveLength(2);
+    expect(transactions.find(x=>x.type==="income")?.amountMinor).toBe("125075");
+  });
+
+  it("replays the same command after service recreation without creating a duplicate journal",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    const first=await service.recordTransaction(input);
+    const reloaded=new FinanceService(new AsyncNodeSqlite(native));
+    await reloaded.initialize();
+    const replay=await reloaded.recordTransaction(input);
+    expect(replay.id).toBe(first.id);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT status,journal_entry_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted",journal_entry_id:first.id});
+  });
+
+  it("rejects reuse of one idempotency key for a different payload",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    await service.recordTransaction(input);
+    await expect(service.recordTransaction({...input,amount:"1250.76"})).rejects.toThrow(/different transaction payload/i);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='posted'").get()).toMatchObject({count:1});
+  });
+
+  it("recovers a durable pending command after interruption between journal commit and receipt commit",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    native.exec(`CREATE TRIGGER interrupt_command_receipt BEFORE UPDATE OF status ON finance_commands
+      WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'simulate process interruption'); END`);
+    await expect(service.recordTransaction(input)).rejects.toThrow(/simulate process interruption/i);
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"pending"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    native.exec("DROP TRIGGER interrupt_command_receipt");
+    const restarted=new FinanceService(new AsyncNodeSqlite(native));
+    const recovery=await restarted.recoverPendingTransactions();
+    expect(recovery).toEqual({processed:1,failed:0});
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+  });
+
+  it("rejects a cash account from another workspace and invalid amounts",async()=>{
+    const businessCash=(await service.listAccounts("business")).find(x=>x.accountType==="asset")!;
+    await expect(service.recordTransaction(transactionInput({accountId:businessCash.id})))
+      .rejects.toThrow(/choose an active asset account/i);
+    const personalCash=await cashAccount();
+    await expect(service.recordTransaction(transactionInput({accountId:personalCash,amount:"0",idempotencyKey:"invalid-key-0001"})))
+      .rejects.toThrow(/greater than zero/i);
+  });
+});
+
+
+describe("encrypted budget and savings domain", () => {
+  let native: DatabaseSync;
+  let budgets: BudgetService;
+  beforeEach(async () => {
+    native = new DatabaseSync(":memory:");
+    await migrate(native);
+    const finance = new FinanceService(new AsyncNodeSqlite(native));
+    await finance.initialize();
+    budgets = new BudgetService(new AsyncNodeSqlite(native));
+  });
+  afterEach(() => native.close());
+  it("creates and lists budgets by workspace without leaking between entities", async () => {
+    await budgets.createBudget({ entityId: "personal", name: "Food budget", category: "Food", amount: "2500.00", periodStart: "2026-12-01", periodEnd: "2026-12-31" });
+    expect(await budgets.listBudgets("personal")).toHaveLength(1);
+    expect(await budgets.listBudgets("business")).toHaveLength(0);
+  });
+  it("tracks savings contributions and completes a goal exactly at target", async () => {
+    const goal = await budgets.createSavingsGoal({ entityId: "personal", name: "Emergency fund", targetAmount: "100.00" });
+    const completed = await budgets.addSavingsContribution("personal", goal.id, "100.00");
+    expect(completed.savedMinor).toBe("10000");
+    expect(completed.status).toBe("completed");
+    await expect(budgets.addSavingsContribution("personal", goal.id, "1.00")).rejects.toThrow(/unavailable/i);
+  });
+  it("rejects invalid date ranges and overfunding", async () => {
+    await expect(budgets.createBudget({ entityId: "personal", name: "Bad dates", category: "Food", amount: "10", periodStart: "2026-12-31", periodEnd: "2026-12-01" })).rejects.toThrow(/must not precede/i);
+    const goal = await budgets.createSavingsGoal({ entityId: "personal", name: "Trip fund", targetAmount: "10.00" });
+    await expect(budgets.addSavingsContribution("personal", goal.id, "11.00")).rejects.toThrow(/exceeds/i);
+  });
+});
+
+
+describe("ledger-derived account balances and net worth",()=>{
+  let native:DatabaseSync;
+  let service:FinanceService;
+  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize(["personal","business"]);});
+  afterEach(()=>native.close());
+  it("calculates balances from journal lines and treats transfers as net-worth neutral",async()=>{
+    const accounts=await service.listAccounts("personal");
+    const cash=accounts.find(a=>a.accountType==="asset")!;
+    const savings=await service.createAccount({entityId:"personal",name:"Savings",accountType:"asset",currency:"ETB"});
+    await service.recordTransaction({entityId:"personal",type:"income",amount:"100.00",accountId:cash.id,category:"Salary",idempotencyKey:"balance-income-01"});
+    await service.recordTransaction({entityId:"personal",type:"expense",amount:"25.00",accountId:cash.id,category:"Food",idempotencyKey:"balance-expense-01"});
+    await service.recordTransaction({entityId:"personal",type:"transfer",amount:"20.00",accountId:cash.id,targetAccountId:savings.id,category:"Savings transfer",idempotencyKey:"balance-transfer-01"});
+    const balances=await service.listAccountBalances("personal");
+    expect(balances.find(a=>a.accountId===cash.id)?.balanceMinor).toBe("5500");
+    expect(balances.find(a=>a.accountId===savings.id)?.balanceMinor).toBe("2000");
+    const summary=(await service.getFinancialSummary("personal")).find(x=>x.currency==="ETB");
+    expect(summary?.assetsMinor).toBe("7500");
+    expect(summary?.netWorthMinor).toBe("7500");
+    expect((await service.getFinancialSummary("business")).find(x=>x.currency==="ETB")?.netWorthMinor).toBe("0");
+  });
+});

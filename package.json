@@ -1,0 +1,40 @@
+{
+  "name": "myfin-core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MYFIN governed personal-finance application and domain foundation",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test",
+    "build:android-smoke": "vite build --config vite.android-smoke.config.ts",
+    "build:android-app": "vite build --config vite.app.config.ts",
+    "android:sync": "npx cap sync android",
+    "build:android-finance-smoke": "vite build --config vite.android-finance-smoke.config.ts",
+    "start:api": "tsx src/server.ts",
+    "dev:api": "tsx watch src/server.ts",
+    "test:backend-integration": "vitest run tests/postgres-runtime.integration.test.ts tests/smtp-delivery.integration.test.ts tests/brevo-delivery.integration.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "@capacitor/cli": "^8.6.0",
+    "vite": "^6.4.1",
+    "@types/pg": "^8.15.5",
+    "@types/nodemailer": "^6.4.17",
+    "tsx": "^4.20.6"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "8.1.1",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/android": "^8.6.0",
+    "pg": "^8.16.3",
+    "nodemailer": "^7.0.10",
+    "@node-rs/argon2": "^2.0.2"
+  }
+}

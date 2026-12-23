@@ -1,0 +1,176 @@
+name: MYFIN integrated full-app Android acceptance
+on:
+  push:
+    branches:
+      - integration/a3-target-seven-commit-merge
+      - feat/a3-integrated-full-app-account-transactions
+      - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to build and validate
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  full-app-acceptance:
+    runs-on: ubuntu-latest
+    env:
+      MYFIN_TARGET_SHA: ${{ inputs.target_sha || github.sha }}
+    timeout-minutes: 75
+    steps:
+      - name: Checkout exact pushed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.sha }}
+      - name: Assert exact source SHA
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "MYFIN_SOURCE_SHA=$actual"
+          test "$actual" = "$MYFIN_TARGET_SHA"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run integrated type and unit tests
+        run: npm run check
+      - name: Build actual MYFIN app with CI-only acceptance harness
+        run: VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
+      - name: Select MYFIN app Capacitor configuration
+        run: cp capacitor.app.config.ts capacitor.config.ts
+      - name: Generate native Android project from full-app target
+        run: npx cap add android
+      - name: Disable Android app-data auto-backup
+        run: node scripts/patch-android-manifest.mjs
+      - name: Configure Google Maven Central mirror for Gradle resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/myfin-maven-mirror.init.gradle <<'GRADLE'
+          gradle.settingsEvaluated { settings ->
+            def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            def pluginRepos = settings.pluginManagement.repositories
+            pluginRepos.clear()
+            pluginRepos.google()
+            pluginRepos.maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+            pluginRepos.gradlePluginPortal()
+            pluginRepos.mavenCentral()
+            def dependencyRepos = settings.dependencyResolutionManagement.repositories
+            dependencyRepos.clear()
+            dependencyRepos.google()
+            dependencyRepos.maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+            dependencyRepos.mavenCentral()
+          }
+          GRADLE
+          grep -q 'maven-central.storage-download.googleapis.com/maven2/' /tmp/myfin-maven-mirror.init.gradle
+          echo "PASS: Google Maven Central mirror configured ahead of Central for plugin and dependency resolution."
+          cat /tmp/myfin-maven-mirror.init.gradle
+      - name: Sync Capacitor native plugins
+        run: npx cap sync android
+      - name: Build actual MYFIN Android debug APK with bounded Maven 429 recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          delays=(15 30 60)
+          for attempt in 1 2 3 4; do
+            log="/tmp/myfin-gradle-build-attempt-${attempt}.log"
+            echo "===== MYFIN APK BUILD ATTEMPT ${attempt}/4 ====="
+            if ./android/gradlew --init-script /tmp/myfin-maven-mirror.init.gradle -p android app:assembleDebug -PmyfinLocalFirst=false 2>&1 | tee "$log"; then
+              test -s android/app/build/outputs/apk/debug/app-debug.apk
+              sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+              exit 0
+            else
+              status=$?
+            fi
+            if ! grep -Eqi 'status code 429|Too Many Requests' "$log"; then
+              echo "Non-throttling Gradle failure; refusing blind retry."
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Maven Central remained rate-limited after four bounded attempts."
+              exit "$status"
+            fi
+            delay="${delays[$((attempt-1))]}"
+            echo "Maven Central HTTP 429; retrying after ${delay}s."
+            sleep "$delay"
+          done
+      - name: Prepare exact-SHA APK evidence for emulator acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          mkdir -p evidence
+          cp "$apk" evidence/myfin-candidate.apk
+          sha256sum "$apk" | tee evidence/apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" | tee evidence/source-sha.txt
+          cmp --silent "$apk" evidence/myfin-candidate.apk
+      - name: Verify KVM access and Android emulator tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
+          sudo apt-get -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0" update
+          sudo apt-get install --yes acl libpulse0
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is unavailable; hardware-accelerated Android emulator boot cannot run."
+            exit 1
+          fi
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install platform-tools emulator
+          ADB_BIN="$SDK_ROOT/platform-tools/adb"
+          test -x "$ADB_BIN"
+          EMULATOR_BIN="$(find "$SDK_ROOT" -type f -name emulator -perm -111 -print -quit)"
+          test -n "$EMULATOR_BIN"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$EMULATOR_BIN")" >> "$GITHUB_PATH"
+          "$ADB_BIN" version
+          "$EMULATOR_BIN" -version
+          echo "PASS: KVM read/write and Android emulator SDK tooling verified."
+      - name: Run full-app encrypted-storage and lifecycle acceptance on Android emulator
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          emulator-boot-timeout: 900
+          ram-size: 2048M
+          heap-size: 256M
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
+          script: bash scripts/verify-android-full-app-acceptance.sh
+      - name: Upload full-app APK and exact-SHA emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-integrated-full-app-acceptance-${{ env.MYFIN_TARGET_SHA }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            evidence/
+          if-no-files-found: error
+          retention-days: 14

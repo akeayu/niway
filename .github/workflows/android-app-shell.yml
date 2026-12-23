@@ -1,0 +1,232 @@
+name: MYFIN Android package and exact-SHA emulator acceptance
+# Keep the integration branch eligible for exact-SHA package acceptance.
+# Re-run this gate on the main-reconciled candidate SHA after ancestry reconciliation.
+# The push path includes this workflow so package acceptance reruns on every final gate edit.
+on:
+  push:
+    branches:
+      - integration/a3-target-seven-commit-merge
+      - fix/a3-emulator-exact-sha-acceptance
+      - feat/a3-complete-product-foundation
+      - feat/a3-complete-ui-calendar-accounting
+      - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/android-app-shell.yml'
+  pull_request:
+    branches:
+      - feat/a3-integrated-full-app-account-transactions
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/android-app-shell.yml'
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to build and validate
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  android-package-and-emulator-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      MYFIN_TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact candidate commit (not PR merge ref)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact source SHA and prepare evidence directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL="$(git rev-parse HEAD)"
+          test "$ACTUAL" = "$MYFIN_TARGET_SHA"
+          mkdir -p evidence
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$ACTUAL" | tee evidence/source-sha.txt
+          printf 'MYFIN_EVENT=%s\n' "$GITHUB_EVENT_NAME" >> evidence/source-sha.txt
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run typecheck and unit tests
+        run: npm run check
+      - name: Build full MYFIN app with CI-only acceptance entrypoint
+        run: VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
+      - name: Generate native Android project and register protected storage plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.acceptance"/' android/app/build.gradle
+          grep -q 'applicationId "com.myfin.app.acceptance"' android/app/build.gradle
+      - name: Assemble the single candidate APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=false
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          mkdir -p evidence
+          cp "$APK" evidence/myfin-candidate.apk
+          sha256sum "$APK" | tee evidence/apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> evidence/apk-sha256.txt
+      - name: Verify complete MYFIN APK contracts and reject demo content
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -q 'assets/public/index.html'
+          unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
+          JS_ASSETS="$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/.*[.]js$' || true)"
+          test -n "$JS_ASSETS"
+          BUNDLE="$(mktemp)"
+          while IFS= read -r JS; do unzip -p "$APK" "$JS" >> "$BUNDLE"; done <<< "$JS_ASSETS"
+          grep -q 'Create your MYFIN account' "$BUNDLE"
+          grep -q 'Recover your account' "$BUNDLE"
+          grep -q 'MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS' "$BUNDLE"
+          grep -q 'MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS' "$BUNDLE"
+          PLACEHOLDERS="$( { unzip -p "$APK" assets/public/index.html; cat "$BUNDLE"; } | grep -Eio 'test mode|demo page|coming soon|sample balance' | sort -u || true )"
+          if [ -n "$PLACEHOLDERS" ]; then
+            echo "ERROR: demo or placeholder copy found in APK: $PLACEHOLDERS"
+            exit 1
+          fi
+          echo "PASS: complete MYFIN application bundle verified."
+      - name: Verify KVM access before starting the Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: this runner has no /dev/kvm; refusing a slow, unreliable TCG boot."
+            echo "Use a GitHub-hosted runner with KVM support; no emulator acceptance is claimed."
+            exit 1
+          fi
+          # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
+          sudo apt-get -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0" update
+          sudo apt-get install --yes acl libpulse0
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm | tee evidence/kvm-device.txt
+          echo "PASS: hardware virtualization is available."
+      - name: Install exact packaged APK and verify first install plus process restart
+        timeout-minutes: 35
+        env:
+          MYFIN_ANDROID_PACKAGE_ID: com.myfin.app.acceptance
+          MYFIN_ANDROID_ACTIVITY: com.myfin.app.acceptance/com.myfin.app.MainActivity
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 256M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
+          script: bash scripts/verify-android-full-app-acceptance.sh
+      - name: Build separate normal-auth MYFIN APK (no acceptance data or login bypass)
+        shell: bash
+        env:
+          VITE_MYFIN_LOCAL_FIRST: "0"
+          VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          rm -rf android
+          npm run build:android-app
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleDebug
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          cp "$APK" evidence/myfin-normal-auth.apk
+          sha256sum "$APK" | tee evidence/normal-auth-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> evidence/normal-auth-apk-sha256.txt
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Register'
+          echo "PASS: normal-auth APK packaged separately from the CI acceptance app."
+      - name: Build isolated empty-data UI preview APK (no demo transactions)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf android
+          VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_PREVIEW=1 npm run build:android-app
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.preview"/' android/app/build.gradle
+          grep -q 'applicationId "com.myfin.app.preview"' android/app/build.gradle
+          if [ -f android/app/src/main/res/values/strings.xml ]; then
+            sed -i 's/<string name="app_name">[^<]*<\/string>/<string name="app_name">MYFIN UI Preview<\/string>/' android/app/src/main/res/values/strings.xml
+          fi
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleDebug
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          cp "$APK" evidence/myfin-ui-preview.apk
+          sha256sum "$APK" | tee evidence/ui-preview-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> evidence/ui-preview-apk-sha256.txt
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          echo "PASS: empty-data UI preview package built separately; no CI acceptance transactions are run."
+      - name: Upload exact APK and full acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-android-exact-sha-acceptance
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish acceptance summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## MYFIN exact-SHA Android acceptance"
+            echo "- Source SHA: $MYFIN_TARGET_SHA"
+            if grep -q 'MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS' evidence/first-install.log 2>/dev/null; then echo "- First install: PASS"; else echo "- First install: NOT PROVEN"; fi
+            if grep -q 'MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS' evidence/process-restart.log 2>/dev/null; then echo "- Process restart: PASS"; else echo "- Process restart: NOT PROVEN"; fi
+            echo "- APK SHA-256:"
+            cat evidence/apk-sha256.txt 2>/dev/null || true
+            echo "- Full APK, emulator diagnostics and logs are in the workflow artifact."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,8 +1,14 @@
 name: MYFIN Android SQLite verification
 on:
+  push:
+    branches:
+      - integration/a3-target-seven-commit-merge
+      - feat/a3-financial-calendar-offline-iroka-foundation
+      - fix/a3-keystore-fail-closed-sidecar
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
+      - main
       - feat/a3-ci-validation-base
   workflow_dispatch: {}
 concurrency:
@@ -18,7 +24,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out exact SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -55,7 +69,7 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
-          ./android/gradlew -p android app:assembleDebug
+          ./android/gradlew -p android app:assembleDebug -PmyfinLocalFirst=false
       - name: Upload synthetic Android APK for physical-device verification
         uses: actions/upload-artifact@v4
         with:
@@ -72,7 +86,10 @@ jobs:
           free -h
           df -h "$RUNNER_TEMP"
           echo "===== INSTALL NARROW KVM ACCESS SUPPORT AND EMULATOR HOST LIBRARIES ====="
-          sudo apt-get update
+          # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
+          sudo apt-get -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0" update
           sudo apt-get install --yes acl libpulse0
           echo "===== KVM HARDWARE ACCELERATION AVAILABILITY ====="
           id

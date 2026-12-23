@@ -56,6 +56,11 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(fixtures).toContain("await emitNativeSmokeMarker(\"NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS\")");
     const markerPlugin=await readFile(new URL("../native/android/MyfinSmokeMarkerPlugin.java",import.meta.url),"utf8");
     expect(markerPlugin).toContain("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
+    expect(markerPlugin).toContain("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
+    const main=await readFile(new URL("../app/main.ts",import.meta.url),"utf8");
+    expect(main).toContain('import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&!isV1');
+    expect(main).toContain("await migrationService.importBundle(selected.serialized,passphrase)");
+    expect(main).toContain("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
     const harness=await readFile(new URL("../scripts/verify-niway-migration-acceptance.sh",import.meta.url),"utf8");
     expect(harness).toContain('node.attrib.get("clickable","false").lower()=="true"');
     expect(harness).toContain("wait_for_ui_text 'Files in Downloads'");

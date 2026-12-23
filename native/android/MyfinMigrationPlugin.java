@@ -26,12 +26,22 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** SAF transfer and crash-safe journal for the NIWAY multi-database import. */
 @CapacitorPlugin(name = "NiwayMigration")
 public final class MyfinMigrationPlugin extends Plugin {
     private static final long MAX_BUNDLE_BYTES = 250_000_000L;
     private static final int MAX_CHUNK_BYTES = 256 * 1024;
+    // SAF streams can be arbitrarily slow (cloud/document providers); never copy
+    // or fsync a user-selected bundle on Capacitor's Activity/UI thread.
+    private static final ExecutorService MIGRATION_IO_EXECUTOR =
+        Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "niway-migration-io");
+            thread.setDaemon(true);
+            return thread;
+        });
 
     private File root() throws Exception {
         File dir = new File(getContext().getFilesDir(), "niway-migration");
@@ -243,32 +253,47 @@ public final class MyfinMigrationPlugin extends Plugin {
         if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
             call.reject("Migration file selection was cancelled."); return;
         }
-        Uri uri = result.getData().getData();
-        String id = UUID.randomUUID().toString().replace("-", "");
-        File destination = null;
-        long copied = 0;
+        final Uri uri = result.getData().getData();
+        final String id = UUID.randomUUID().toString().replace("-", "");
         try {
-            destination = importFile(id);
-            try (InputStream input = getContext().getContentResolver().openInputStream(uri);
-                 FileOutputStream output = new FileOutputStream(destination, false)) {
-                if (input == null) throw new IllegalStateException("Android could not read the selected migration file.");
-                byte[] buffer = new byte[32768]; int count;
-                while ((count = input.read(buffer)) != -1) {
-                    copied += count;
-                    if (copied > MAX_BUNDLE_BYTES) throw new IllegalArgumentException("Migration file exceeds the 250 MB limit.");
-                    output.write(buffer, 0, count);
+            MIGRATION_IO_EXECUTOR.execute(() -> {
+                File destination = null;
+                try {
+                    Log.i("NIWAY_MIGRATION_TRANSFER", "PICK_FILE_COPY_BEGIN");
+                    destination = importFile(id);
+                    long copied = 0;
+                    android.content.ContentResolver resolver = getContext().getContentResolver();
+                    try (InputStream input = resolver.openInputStream(uri);
+                         FileOutputStream output = new FileOutputStream(destination, false)) {
+                        if (input == null) throw new IllegalStateException("Android could not read the selected migration file.");
+                        byte[] buffer = new byte[32768]; int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            copied += count;
+                            if (copied > MAX_BUNDLE_BYTES) throw new IllegalArgumentException("Migration file exceeds the 250 MB limit.");
+                            output.write(buffer, 0, count);
+                        }
+                        output.flush();
+                        output.getFD().sync();
+                    }
+                    if (copied < 64) throw new IllegalArgumentException("Selected migration file is empty or incomplete.");
+                    if (!destination.isFile() || destination.length() != copied)
+                        throw new IllegalStateException("Selected migration file was not durably staged.");
+                    JSObject response = new JSObject();
+                    response.put("importId", id);
+                    response.put("bytes", copied);
+                    response.put("displayName", resolver.getType(uri));
+                    Log.i("NIWAY_MIGRATION_TRANSFER", "PICK_FILE_COPY_COMPLETE bytes=" + copied);
+                    Log.i("NIWAY_MIGRATION_ACCEPTANCE", "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS bytes=" + copied);
+                    call.resolve(response);
+                } catch (Exception error) {
+                    if (destination != null && destination.exists() && !destination.delete())
+                        Log.e("NIWAY_MIGRATION_TRANSFER", "Unable to delete an incomplete private migration staging file.");
+                    Log.e("NIWAY_MIGRATION_TRANSFER", "PICK_FILE_COPY_FAILED type=" + error.getClass().getSimpleName());
+                    call.reject("Unable to copy the selected migration file into private staging.", error);
                 }
-                output.flush(); output.getFD().sync();
-            }
-            if (copied < 64) throw new IllegalArgumentException("Selected migration file is empty or incomplete.");
-            if (!destination.isFile() || destination.length() != copied) throw new IllegalStateException("Selected migration file was not durably staged.");
-            JSObject response = new JSObject(); response.put("importId", id); response.put("bytes", copied);
-            response.put("displayName", getContext().getContentResolver().getType(uri));
-            Log.i("NIWAY_MIGRATION_ACCEPTANCE", "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS bytes=" + copied);
-            call.resolve(response);
-        } catch (Exception error) {
-            if (destination != null) destination.delete();
-            call.reject("Unable to copy the selected migration file into private staging.", error);
+            });
+        } catch (RuntimeException error) {
+            call.reject("Unable to schedule migration-file staging.", error);
         }
     }
 

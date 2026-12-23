@@ -139,28 +139,43 @@ wait_for_ui_text(){
   return 1
 }
 long_press_fixture(){
-  local filename="$1" coords=""
-  coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E,re
-name=sys.argv[1]
+  local filename="$1" coords="" attempt
+  # DocumentsUI may expose the directory breadcrumb before the child row has
+  # been attached to the accessibility tree after a process restart. Re-dump
+  # and retry rather than treating that transient state as a missing fixture.
+  for attempt in $(seq 1 20); do
+    coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E,re
+name=sys.argv[1].strip().lower()
 try: root=E.fromstring(sys.stdin.read())
 except Exception: sys.exit(1)
-def visit(node, ancestors):
- if node.attrib.get("text","")==name:
-  chain=ancestors+[node]
-  for item in reversed(chain):
-   if item.attrib.get("resource-id","")=="com.android.documentsui:id/item_root":
-    m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",item.attrib.get("bounds",""))
-    if m:
-     x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
-  b=node.attrib.get("bounds","")
-  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",b)
-  if m:
-   x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
- for child in node:
-  if visit(child,ancestors+[node]): return True
- return False
-if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
-  if [ -z "$coords" ]; then return 1; fi
+parents={child:parent for parent in root.iter() for child in parent}
+targets=[]
+for node in root.iter("node"):
+ text=node.attrib.get("text","").strip().lower()
+ desc=node.attrib.get("content-desc","").strip().lower()
+ if text==name or desc==name or desc=="preview the file "+name:
+  targets.append(node)
+for target in targets:
+ chain=[]
+ node=target
+ while node is not None:
+  chain.append(node)
+  node=parents.get(node)
+ row=next((item for item in chain if item.attrib.get("resource-id","").endswith("/item_root")),None)
+ chosen=row or next((item for item in chain if item.attrib.get("clickable","false").lower()=="true"),target)
+ match=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",chosen.attrib.get("bounds",""))
+ if match:
+  x1,y1,x2,y2=map(int,match.groups())
+  print((x1+x2)//2,(y1+y2)//2)
+  sys.exit(0)
+sys.exit(1)' "$filename" 2>/dev/null || true)"
+    if [[ -n "$coords" ]]; then break; fi
+    sleep 1
+  done
+  if [ -z "$coords" ]; then
+    dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"
+    return 1
+  fi
   read -r x y <<< "$coords"
   adb shell input swipe "$x" "$y" "$x" "$y" 1100
   sleep 2

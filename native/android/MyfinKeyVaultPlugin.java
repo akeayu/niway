@@ -170,17 +170,17 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return files != null && files.length > 0;
     }
 
-    private void refuseProvisioningIfDatabaseArtifactsExist(String database) {
+    private boolean hasDatabaseArtifacts(String database) {
         java.io.File file = databaseFile(database);
         String path = file.getAbsolutePath();
         String[] artifacts = { path, path + "-wal", path + "-shm", path + "-journal" };
-        for (String artifact : artifacts) {
-            if (new java.io.File(artifact).isFile()) {
-                throw new IllegalStateException("MYFIN encrypted database artifacts exist but the active Keystore key is missing. Refusing to generate a replacement key; restore the original key and database together.");
-            }
-        }
-        if (hasProtectedDatabaseArtifacts()) {
-            throw new IllegalStateException("Other protected MYFIN database files exist but the shared Android Keystore key is missing. Refusing to generate a replacement key.");
+        for (String artifact : artifacts) if (new java.io.File(artifact).isFile()) return true;
+        return false;
+    }
+
+    private void refuseProvisioningIfDatabaseArtifactsExist(String database) {
+        if (hasDatabaseArtifacts(database)) {
+            throw new IllegalStateException("MYFIN encrypted database artifacts exist but this database has no active Keystore key. Refusing to generate a replacement key; restore the original key and database together.");
         }
     }
 
@@ -202,8 +202,20 @@ public class MyfinKeyVaultPlugin extends Plugin {
             throw new IllegalArgumentException("Invalid MYFIN business database identifier.");
     }
 
+    /**
+     * New installs use an independently wrapped SQLCipher key per database.
+     * ACTIVE remains the legacy shared-key preference so existing installations
+     * can continue opening databases created before database-scoped keys existed.
+     */
     private String activePreference(String database) {
-        return ACTIVE;
+        if (database == null || !database.matches("[a-zA-Z0-9_-]{1,64}"))
+            throw new IllegalArgumentException("Invalid MYFIN database name.");
+        return ACTIVE + "_db_" + database;
+    }
+
+    private String storedActivePreference(String database) {
+        String scoped = activePreference(database);
+        return prefs().contains(scoped) ? scoped : ACTIVE;
     }
     private String pendingPreference(String database) {
         return PENDING;
@@ -417,6 +429,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
         String activePref = activePreference(database);
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(activePref, null);
+        if (stored == null) {
+            // Backward compatibility: pre-scoped MYFIN installations used one
+            // wrapped key for every database. Keep using it until that database
+            // receives an explicit database-scoped key (for example, on import).
+            stored = prefs().getString(ACTIVE, null);
+            if (stored != null) trace("ACTIVE_KEY_LEGACY_SHARED_KEY_FALLBACK");
+        }
         trace("ACTIVE_KEY_PREF_READ_COMPLETE stored=" + (stored != null));
         if (stored == null) {
             refuseProvisioningIfDatabaseArtifactsExist(database);
@@ -443,25 +462,40 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return false;
     }
 
+    private static boolean isNiwayMigrationDatabase(String database) {
+        return "myfin_finance_v2".equals(database) ||
+            (database != null && database.matches("myfin_business_[a-f0-9]{32}"));
+    }
+
+    private org.json.JSONObject requireImportingMigrationJournal(String database) throws Exception {
+        if (!isNiwayMigrationDatabase(database))
+            throw new IllegalArgumentException("Invalid NIWAY migration database name.");
+        java.io.File journalFile = new java.io.File(
+            new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
+        if (!journalFile.isFile() || journalFile.length() < 2 || journalFile.length() > 1024 * 1024)
+            throw new SecurityException("No active NIWAY migration journal authorizes database-key access.");
+        byte[] journalBytes = new byte[(int) journalFile.length()];
+        try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
+            int offset = 0, count;
+            while (offset < journalBytes.length &&
+                (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) offset += count;
+            if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
+        }
+        org.json.JSONObject journal = new org.json.JSONObject(
+            new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
+        org.json.JSONArray databases = journal.optJSONArray("databases");
+        if (!"IMPORTING".equals(journal.optString("status")) ||
+            databases == null || !migrationJsonArrayContains(databases, database))
+            throw new SecurityException("The active migration journal does not authorize this database.");
+        return journal;
+    }
+
     @PluginMethod
     public synchronized void getMigrationDatabaseKey(PluginCall call) {
         try {
             String database = call.getString("database", "");
-            if (!"myfin_finance_v2".equals(database) && (database == null || !database.matches("myfin_business_[a-f0-9]{32}")))
-                throw new IllegalArgumentException("Invalid NIWAY migration database name.");
-            java.io.File journalFile = new java.io.File(new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
-            if (!journalFile.isFile() || journalFile.length() > 1024 * 1024) throw new SecurityException("No active NIWAY migration journal authorizes database-key access.");
-            byte[] journalBytes = new byte[(int) journalFile.length()];
-            try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
-                int offset = 0, count;
-                while (offset < journalBytes.length && (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) offset += count;
-                if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
-            }
-            org.json.JSONObject journal = new org.json.JSONObject(new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
-            org.json.JSONArray databases = journal.optJSONArray("databases");
-            if (!"IMPORTING".equals(journal.optString("status")) || databases == null || !migrationJsonArrayContains(databases, database))
-                throw new SecurityException("The active migration journal does not authorize this database.");
-            String wrapped = prefs().getString(ACTIVE, null);
+            requireImportingMigrationJournal(database);
+            String wrapped = prefs().getString(activePreference(database), null);
             if (wrapped == null) throw new IllegalStateException("The recovered NIWAY database key has not been staged.");
             byte[] secret = unwrap(Base64.decode(wrapped, Base64.NO_WRAP));
             JSObject result = new JSObject(); result.put("secret", Base64.encodeToString(secret, Base64.NO_WRAP));
@@ -472,14 +506,36 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public synchronized void discardMigrationDatabaseKey(PluginCall call) {
         try {
-            java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
-            java.io.File[] files = root == null ? null : root.listFiles((directory, name) ->
-                name.startsWith("myfin_") && (name.endsWith("SQLite.db") || name.endsWith("SQLite.db-wal") ||
-                    name.endsWith("SQLite.db-shm") || name.endsWith("SQLite.db-journal")));
-            if (files != null && files.length > 0) throw new IllegalStateException("Cannot discard the staged key while protected database artifacts remain.");
-            if (!prefs().edit().remove(ACTIVE).commit()) throw new IllegalStateException("Unable to discard the staged NIWAY database key.");
+            java.io.File journalFile = new java.io.File(
+                new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
+            if (!journalFile.isFile() || journalFile.length() < 2 || journalFile.length() > 1024 * 1024)
+                throw new SecurityException("No active NIWAY migration journal authorizes key cleanup.");
+            byte[] journalBytes = new byte[(int) journalFile.length()];
+            try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
+                int offset = 0, count;
+                while (offset < journalBytes.length &&
+                    (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) offset += count;
+                if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
+            }
+            org.json.JSONObject journal = new org.json.JSONObject(
+                new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray databases = journal.optJSONArray("databases");
+            if (!"IMPORTING".equals(journal.optString("status")) || databases == null || databases.length() < 1)
+                throw new SecurityException("Only an active incomplete migration can discard staged database keys.");
+            SharedPreferences.Editor editor = prefs().edit();
+            for (int i = 0; i < databases.length(); i++) {
+                String database = databases.optString(i, "");
+                if (!isNiwayMigrationDatabase(database))
+                    throw new SecurityException("Migration journal contains an invalid database identifier.");
+                if (hasDatabaseArtifacts(database))
+                    throw new IllegalStateException("Cannot discard the staged key while database artifacts remain: " + database);
+                editor.remove(activePreference(database));
+            }
+            // Never delete the legacy shared key; it may still protect unrelated
+            // MYFIN databases on an upgraded installation.
+            if (!editor.commit()) throw new IllegalStateException("Unable to discard the staged NIWAY database keys.");
             call.resolve();
-        } catch (Exception error) { call.reject("Unable to discard the staged NIWAY migration key.", error); }
+        } catch (Exception error) { call.reject("Unable to discard the staged NIWAY migration keys.", error); }
     }
 
 /** Enables a tightly scoped synthetic-database fixture path in debuggable NIWAY builds only. */
@@ -525,7 +581,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             java.io.File file = databaseFile(database);
             if (!file.isFile()) throw new IllegalStateException("The fail-closed probe requires an existing database file.");
-            String activePref = activePreference(database);
+            String activePref = storedActivePreference(database);
             original = prefs().getString(activePref, null);
             if (original == null) throw new IllegalStateException("The fail-closed probe requires an active wrapped key.");
             if (!prefs().edit().remove(activePref).commit()) throw new IllegalStateException("Unable to stage missing-key probe.");
@@ -543,7 +599,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("MYFIN missing-key fail-closed probe failed.", e);
         } finally {
-            if (original != null && !prefs().edit().putString(activePreference(call.getString("database", "")), original).commit()) {
+            if (original != null && !prefs().edit().putString(storedActivePreference(call.getString("database", "")), original).commit()) {
                 android.util.Log.e("MyfinKeyVault", "CRITICAL: unable to restore original wrapped key after debug probe.");
             }
         }
@@ -557,7 +613,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             java.io.File file = databaseFile(database);
             if (!file.isFile()) throw new IllegalStateException("The alias-loss probe requires an existing encrypted database file.");
-            String wrapped = prefs().getString(activePreference(database), null);
+            String activePref = storedActivePreference(database);
+            String wrapped = prefs().getString(activePref, null);
             if (wrapped == null) throw new IllegalStateException("The alias-loss probe requires an active wrapped database key.");
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
             ks.load(null);
@@ -572,7 +629,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
                     expected.getMessage().contains("wrapping key is missing");
             }
             if (!refused) throw new IllegalStateException("MYFIN did not fail closed after actual Android Keystore alias loss.");
-            if (!wrapped.equals(prefs().getString(activePreference(database), null)))
+            if (!wrapped.equals(prefs().getString(activePref, null)))
                 throw new IllegalStateException("MYFIN modified the existing wrapped database key after alias loss.");
             ks.load(null);
             if (ks.containsAlias(ALIAS))
@@ -955,6 +1012,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
         PBEKeySpec spec = null;
         try {
             String database = call.getString("database", "");
+            requireImportingMigrationJournal(database);
             if (call.getInt("version", 0) != 1 || !"PBKDF2-HMAC-SHA256".equals(call.getString("kdf")) ||
                 call.getInt("iterations", 0) != PBKDF2_ITERATIONS) throw new IllegalArgumentException("Unsupported recovery envelope.");
             if (passphrase.length < 12) throw new IllegalArgumentException("Recovery passphrase must contain at least 12 characters.");

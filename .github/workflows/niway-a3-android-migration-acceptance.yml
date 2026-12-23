@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/niway-a3-android-migration-acceptance.yml
       - scripts/verify-niway-migration-acceptance.sh
+      - scripts/generate-niway-acceptance-report.py
   workflow_dispatch:
     inputs:
       target_sha:

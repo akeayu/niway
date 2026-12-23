@@ -97,22 +97,46 @@ wait_marker(){
 dump_ui(){ adb shell uiautomator dump /sdcard/niway-window.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/niway-window.xml 2>/dev/null || true; }
 tap_text_once(){
   local needle="$1" coords=""
+  # Tap the nearest clickable ancestor of the exact visible label. DocumentsUI
+  # exposes several child TextViews inside one clickable row; tapping the child
+  # bounds alone is less reliable across emulator/API revisions.
   coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E,re
-needle=sys.argv[1].lower()
+needle=sys.argv[1].strip().lower()
 try: root=E.fromstring(sys.stdin.read())
 except Exception: sys.exit(1)
-for n in root.iter("node"):
- text=n.attrib.get("text","").strip().lower()
- desc=n.attrib.get("content-desc","").strip().lower()
- if text == needle or desc == needle:
-  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.attrib.get("bounds",""))
-  if m:
-   x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+parents={child:parent for parent in root.iter() for child in parent}
+for target in root.iter("node"):
+ text=target.attrib.get("text","").strip().lower()
+ desc=target.attrib.get("content-desc","").strip().lower()
+ if text != needle and desc != needle: continue
+ node=target
+ chosen=target
+ while node is not None:
+  if node.attrib.get("clickable","false").lower()=="true":
+   chosen=node
+   break
+  node=parents.get(node)
+ match=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",chosen.attrib.get("bounds",""))
+ if match:
+  x1,y1,x2,y2=map(int,match.groups())
+  print((x1+x2)//2,(y1+y2)//2)
+  sys.exit(0)
 sys.exit(1)' "$needle" 2>/dev/null || true)"
   if [ -z "$coords" ]; then return 1; fi
-  adb shell input tap $coords
-  sleep 2
+  read -r x y <<< "$coords"
+  adb shell input tap "$x" "$y"
+  sleep 1
   return 0
+}
+wait_for_ui_text(){
+  local needle="$1" snapshot="$2" timeout="${3:-15}" xml=""
+  for attempt in $(seq 1 "$timeout"); do
+    xml="$(dump_ui)"
+    printf '%s\n' "$xml" > "$snapshot"
+    if printf '%s' "$xml" | grep -Fq "$needle"; then return 0; fi
+    sleep 1
+  done
+  return 1
 }
 long_press_fixture(){
   local filename="$1" coords=""
@@ -144,16 +168,43 @@ if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
 }
 select_fixture(){
   local filename="$1"
-  if ! dump_ui | grep -Fq "$filename"; then
-    tap_text_once "Show roots" || true
+  local ui=""
+  # The picker can reopen in Recent with no items after a force-stop/reinstall.
+  # Navigate the real ACTION_OPEN_DOCUMENT UI deliberately and verify each
+  # transition; never substitute a file:// path or bypass SAF selection.
+  ui="$(dump_ui)"
+  if ! printf '%s' "$ui" | grep -Fq "$filename"; then
+    if ! printf '%s' "$ui" | grep -Fq 'text="Downloads"'; then
+      if printf '%s' "$ui" | grep -Fq 'content-desc="Show roots"'; then
+        tap_text_once "Show roots" || true
+      fi
+      if ! wait_for_ui_text 'text="Downloads"' "$ARTIFACTS/saf-picker-root-list.xml" 20; then
+        dump_ui > "$ARTIFACTS/saf-picker-root-list-failed.xml"
+        adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-root-list-activity.txt" 2>&1 || true
+        fail "DocumentsUI did not expose the Downloads root after opening the root drawer"
+        return 1
+      fi
+    fi
     tap_text_once "Downloads" || true
-    tap_text_once "NIWAY-Acceptance" || true
-  fi
-  if ! dump_ui | grep -Fq "$filename"; then
-    dump_ui > "$ARTIFACTS/saf-picker-navigation-failed.xml"
-    adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-navigation-failed-activity.txt" 2>&1 || true
-    fail "Fixture $filename was not visible in DocumentsUI after bounded navigation"
-    return 1
+    if ! wait_for_ui_text 'Files in Downloads' "$ARTIFACTS/saf-picker-downloads.xml" 20; then
+      # Some DocumentsUI builds omit the header phrase; a Downloads breadcrumb
+      # plus a populated directory listing is sufficient.
+      ui="$(dump_ui)"
+      if ! printf '%s' "$ui" | grep -Fq 'resource-id="com.android.documentsui:id/breadcrumb_text" text="Downloads"'; then
+        dump_ui > "$ARTIFACTS/saf-picker-downloads-failed.xml"
+        fail "DocumentsUI did not enter the Downloads directory"
+        return 1
+      fi
+    fi
+    if ! wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-downloads-folder.xml" 10; then
+      tap_text_once "NIWAY-Acceptance" || true
+      if ! wait_for_ui_text "$filename" "$ARTIFACTS/saf-picker-acceptance-folder.xml" 20; then
+        dump_ui > "$ARTIFACTS/saf-picker-navigation-failed.xml"
+        adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-navigation-failed-activity.txt" 2>&1 || true
+        fail "Fixture $filename was not visible after verified Downloads/NIWAY-Acceptance navigation"
+        return 1
+      fi
+    fi
   fi
   if ! long_press_fixture "$filename"; then
     dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"

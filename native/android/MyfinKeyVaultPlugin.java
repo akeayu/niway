@@ -203,6 +203,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private String activePreference(String database) {
+        // Debug migration source fixtures must never occupy the recovered target-key slot.
+        // These exact disposable names receive isolated preferences; all real target and
+        // production databases retain the established active-key preference.
+        if ("niway_acceptance_personal_source".equals(database))
+            return "niway_acceptance_personal_source_wrapped_database_key";
+        if ("niway_acceptance_business_source".equals(database))
+            return "niway_acceptance_business_source_wrapped_database_key";
         return ACTIVE;
     }
     private String pendingPreference(String database) {

@@ -125,6 +125,10 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(targetBody).not.toContain("startsWith");
 
     expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database) && !isPromotedMigrationTarget(database))");
+    expect(keyVault).toContain('if ("niway_acceptance_personal_source".equals(database))');
+    expect(keyVault).toContain('"niway_acceptance_personal_source_wrapped_database_key"');
+    expect(keyVault).toContain('if ("niway_acceptance_business_source".equals(database))');
+    expect(keyVault).toContain('"niway_acceptance_business_source_wrapped_database_key"');
     expect(keyVault).toContain('"PROMOTED".equals(journal.optString("status"))');
     expect(keyVault).toContain("migrationJsonArrayContains(databases, database)");
     expect(keyVault).toContain("if (!targetFile.isFile()) return false;");

@@ -6,6 +6,7 @@ on:
       - fix/niway-a3-android-target-sha
       - fix/niway-a3-emulator-evidence-collection
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - fix/niway-a3-android-target-sha
     paths:
@@ -27,7 +28,7 @@ permissions:
 
 # Keep only the newest candidate validation active for this branch.
 concurrency:
-  group: niway-a3-android-${{ github.ref }}
+  group: niway-a3-android-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   android-migration-acceptance:

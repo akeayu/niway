@@ -46,6 +46,11 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect((fixtureAllowlistCode.match(/\.equals\(database\)/g) ?? [])).toHaveLength(2);
     expect(fixtureAllowlistCode).not.toContain('"myfin_finance_v2"');
     expect(fixtureAllowlistCode).not.toContain('"myfin_business_0123456789abcdef0123456789abcdef"');
+    const migrationPlugin=await readFile(new URL("../native/android/MyfinMigrationPlugin.java",import.meta.url),"utf8");
+    expect(migrationPlugin).toContain("private static final ExecutorService MIGRATION_IO_EXECUTOR");
+    expect(migrationPlugin).toContain("MIGRATION_IO_EXECUTOR.execute(() -> {");
+    expect(migrationPlugin).toContain("output.getFD().sync();");
+    expect(migrationPlugin).toContain("PICK_FILE_COPY_COMPLETE bytes=");
     expect(native).toContain('return ACTIVE + "_db_" + database;');
     expect(native).toContain('if (stored == null && hasDatabaseArtifacts(database))');
     expect(native).toContain('stored = prefs().getString(ACTIVE, null);');

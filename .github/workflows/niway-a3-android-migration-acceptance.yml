@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - integration/niway-a2-reconciliation
+      - fix/niway-a3-android-target-sha
   workflow_dispatch:
     inputs:
       target_sha:
@@ -20,13 +21,23 @@ jobs:
         id: target
         shell: bash
         env:
-          INPUT_SHA: ${{ inputs.target_sha || 'd55f7bdaff94211c9b63880f7a59c9cfa6afa25e' }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.target_sha }}
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          SHA="${INPUT_SHA:-$EVENT_SHA}"
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid target SHA"; exit 1; }
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            SHA="$INPUT_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "workflow_dispatch requires an explicit 40-character target_sha"; exit 1; }
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            SHA="$EVENT_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Push event supplied an invalid github.sha"; exit 1; }
+          else
+            echo "Unsupported event: $EVENT_NAME" >&2
+            exit 1
+          fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "NIWAY_A3_TARGET_SHA=$SHA"
       - name: Checkout exact target
         uses: actions/checkout@v4
         with:

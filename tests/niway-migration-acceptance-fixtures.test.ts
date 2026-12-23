@@ -94,6 +94,9 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(harness).toContain('endswith("/item_root")');
     expect(harness).toContain('dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"');
     expect(harness).toContain("real ACTION_OPEN_DOCUMENT UI");
+    expect(harness).toContain("drawer-edge gesture strip");
+    expect(harness).toContain('adb shell input swipe 8 900 760 900 350');
+    expect(harness).toContain('wait_for_ui_text \'Downloads\' "$ARTIFACTS/saf-picker-root-list.xml" 5');
     expect(harness).toContain('adb shell pidof com.niway.app');
     expect(harness).toContain("ResumedActivity:|topResumedActivity=|mFocusedApp=");
     expect(harness).toContain("historical");
@@ -105,6 +108,10 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(report).toContain("evidence_log = v1_log if scenario ==");
     expect(report).toContain("ANR in com");
     expect(report).toContain("V Capacitor:");
+    expect(report).toContain("two distinct restored database inventory entries");
+    expect(report).toContain("two distinct restored database SHA-256 records");
+    expect(report).toContain("a matching SHA-256 record for each restored database inventory entry");
+    expect(report).toContain("two successful SQLCipher integrity-verification completions");
     const normalConfig=await readFile(new URL("../capacitor.config.ts",import.meta.url),"utf8");
     const niwayConfig=await readFile(new URL("../capacitor.niway.config.ts",import.meta.url),"utf8");
     expect(normalConfig).toContain('loggingBehavior: "none"');

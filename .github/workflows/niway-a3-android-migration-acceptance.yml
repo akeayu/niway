@@ -9,14 +9,6 @@ on:
     types: [opened, synchronize, reopened, edited]
     branches:
       - fix/niway-a3-android-target-sha
-    paths:
-      - .github/workflows/**
-      - app/**
-      - native/android/**
-      - src/security/**
-      - capacitor*.config.ts
-      - scripts/**
-      - tests/**
   workflow_dispatch:
     inputs:
       target_sha:

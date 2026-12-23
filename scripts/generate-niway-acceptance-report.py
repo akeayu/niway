@@ -81,7 +81,7 @@ def validate(p):
         failures.append("SQLCipher verification recorded an error")
     if re.search(r"ANR in com\.niway\.app|Application Not Responding", log, re.I):
         failures.append("Android reported an NIWAY application ANR")
-    if re.search(r'V Capacitor:.*"(?:passphrase|secret|oldSecret|newSecret)"\\s*:', log, re.I):
+    if re.search(r'V Capacitor:.*"(?:passphrase|secret|oldSecret|newSecret)"\s*:', log, re.I):
         failures.append("Capacitor bridge logs contain a sensitive credential/key payload")
     if not (p/"owner-unlock-acceptance.log").is_file() or "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" not in read(p/"owner-unlock-acceptance.log"):
         failures.append("owner unlock was not proven before SQLCipher verification")
@@ -126,7 +126,7 @@ def self_test():
         payload=build(p)
         assert all(x["status"]!="PASS" for x in payload["scenarios"][:5]), payload
         assert re.search(r"ANR in com\.niway\.app|Application Not Responding","ANR in com.niway.app",re.I)
-        assert re.search(r'V Capacitor:.*"(?:passphrase|secret)"\\s*:', 'V Capacitor: callback {"secret":"redacted"}', re.I)
+        assert re.search(r'V Capacitor:.*"(?:passphrase|secret)"\s*:', 'V Capacitor: callback {"secret":"redacted"}', re.I)
     print("NIWAY_ACCEPTANCE_REPORT_SELF_TEST=PASS")
     return 0
 

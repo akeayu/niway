@@ -195,13 +195,37 @@ select_fixture(){
   ui="$(dump_ui)"
   if ! printf '%s' "$ui" | grep -Fq "$filename"; then
     if ! printf '%s' "$ui" | grep -Fq 'text="Downloads"'; then
-      if printf '%s' "$ui" | grep -Fq 'content-desc="Show roots"'; then
-        tap_text_once "Show roots" || true
-      fi
-      if ! wait_for_ui_text 'text="Downloads"' "$ARTIFACTS/saf-picker-root-list.xml" 20; then
-        dump_ui > "$ARTIFACTS/saf-picker-root-list-failed.xml"
+      # The captured API-34 hierarchy places the Show roots button in the
+      # toolbar at [0,128][147,254], with a 32px drawer-edge gesture strip.
+      # Retry the accessibility click, then use the documented edge-swipe
+      # gesture; verify that the actual roots drawer appears before selecting.
+      roots_open=0
+      for attempt in $(seq 1 4); do
+        ui="$(dump_ui)"
+        if printf '%s' "$ui" | grep -Eq 'text="Downloads"|content-desc="Downloads"'; then
+          roots_open=1
+          break
+        fi
+        if printf '%s' "$ui" | grep -Fq 'content-desc="Show roots"'; then
+          tap_text_once "Show roots" || adb shell input tap 73 191
+        else
+          adb shell input swipe 8 900 760 900 350
+        fi
+        sleep 1
+        ui="$(dump_ui)"
+        if printf '%s' "$ui" | grep -Eq 'text="Downloads"|content-desc="Downloads"'; then
+          roots_open=1
+          break
+        fi
+        # Some builds ignore the toolbar click while the picker is settling.
+        adb shell input swipe 8 900 760 900 350
+        sleep 1
+      done
+      if [[ "$roots_open" -ne 1 ]] || ! wait_for_ui_text 'text="Downloads"' "$ARTIFACTS/saf-picker-root-list.xml" 5; then
+        ui="$(dump_ui)"
+        printf '%s\\n' "$ui" > "$ARTIFACTS/saf-picker-root-list-failed.xml"
         adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-root-list-activity.txt" 2>&1 || true
-        fail "DocumentsUI did not expose the Downloads root after opening the root drawer"
+        fail "DocumentsUI roots drawer did not expose Downloads after toolbar-click and edge-swipe retries"
         return 1
       fi
     fi

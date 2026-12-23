@@ -3,10 +3,11 @@ on:
   push:
     branches:
       - integration/niway-a2-reconciliation
+      - fix/niway-a3-android-exact-sha
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact commit SHA to validate
+        description: Exact commit SHA to validate (required; no fallback)
         required: true
         type: string
 permissions:
@@ -20,19 +21,34 @@ jobs:
         id: target
         shell: bash
         env:
-          INPUT_SHA: ${{ inputs.target_sha || 'd55f7bdaff94211c9b63880f7a59c9cfa6afa25e' }}
+          INPUT_SHA: ${{ inputs.target_sha }}
+          EVENT_NAME: ${{ github.event_name }}
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          SHA="${INPUT_SHA:-$EVENT_SHA}"
+          case "$EVENT_NAME" in
+            push)
+              SHA="$EVENT_SHA"
+              ;;
+            workflow_dispatch)
+              [[ -n "$INPUT_SHA" ]] || { echo "workflow_dispatch requires an explicit target_sha; no fallback is permitted."; exit 1; }
+              SHA="$INPUT_SHA"
+              ;;
+            *)
+              echo "Unsupported event: $EVENT_NAME"
+              exit 1
+              ;;
+          esac
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid target SHA"; exit 1; }
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "NIWAY_A3_TARGET_SHA=$SHA"
       - name: Checkout exact target
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.target.outputs.sha }}
       - name: Verify exact checkout
         run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
           echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
       - name: Load corrected evidence reporter from workflow revision

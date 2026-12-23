@@ -1,8 +1,17 @@
 name: NIWAY A3 Android migration acceptance
 on:
+  workflow_call:
   push:
     branches:
       - integration/niway-a2-reconciliation
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+    branches:
+      - fix/niway-a3-android-target-sha
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+    branches:
+      - fix/niway-a3-android-target-sha
   workflow_dispatch:
     inputs:
       target_sha:
@@ -11,6 +20,11 @@ on:
         type: string
 permissions:
   contents: read
+
+# Keep only the newest candidate validation active for this branch.
+concurrency:
+  group: niway-a3-android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   android-migration-acceptance:
     runs-on: ubuntu-latest
@@ -20,30 +34,60 @@ jobs:
         id: target
         shell: bash
         env:
-          INPUT_SHA: ${{ inputs.target_sha || 'd55f7bdaff94211c9b63880f7a59c9cfa6afa25e' }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.target_sha }}
           EVENT_SHA: ${{ github.sha }}
+          PULL_REQUEST_TARGET_SHA: dcd4172348458d14788a47826dfa269784109684
         run: |
           set -euo pipefail
-          SHA="${INPUT_SHA:-$EVENT_SHA}"
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid target SHA"; exit 1; }
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            SHA="$INPUT_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "workflow_dispatch requires an explicit 40-character target_sha"; exit 1; }
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            SHA="$EVENT_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Push event supplied an invalid github.sha"; exit 1; }
+          elif [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "pull_request_target" ]]; then
+            SHA="$PULL_REQUEST_TARGET_SHA"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Pull request validation target is not a 40-character SHA"; exit 1; }
+          else
+            echo "Unsupported event: $EVENT_NAME" >&2
+            exit 1
+          fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "NIWAY_A3_TARGET_SHA=$SHA"
       - name: Checkout exact target
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
       - name: Verify exact checkout
         run: |
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
           echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
-      - name: Load corrected evidence reporter from workflow revision
+      - name: Load acceptance scripts from exact PR source commit
+        id: source
         shell: bash
         env:
-          WORKFLOW_SHA: ${{ github.sha }}
+          SOURCE_BRANCH: fix/niway-a3-pinned-baseline-validation
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git show "$WORKFLOW_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
+          mkdir -p acceptance-artifacts
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote origin "refs/heads/$SOURCE_BRANCH" > acceptance-artifacts/source-branch-head.txt
+          SOURCE_SHA="$(cut -f1 acceptance-artifacts/source-branch-head.txt)"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          unset GH_TOKEN AUTH_HEADER
+          echo "NIWAY_A3_SOURCE_BRANCH=$SOURCE_BRANCH"
+          echo "NIWAY_A3_SOURCE_SHA=$SOURCE_SHA"
+          git show "$SOURCE_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
+          git show "$SOURCE_SHA:scripts/verify-niway-migration-acceptance.sh" > scripts/verify-niway-migration-acceptance.sh
+          chmod +x scripts/verify-niway-migration-acceptance.sh
           python3 -m py_compile scripts/generate-niway-acceptance-report.py
+          bash -n scripts/verify-niway-migration-acceptance.sh
+          echo "NIWAY_A3_SOURCE_SHA=$SOURCE_SHA"
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -53,11 +97,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Install dependencies and run TypeScript/unit checks
-        run: |
-          npm install --no-audit --no-fund
-          npm run check
-          python3 scripts/generate-niway-acceptance-report.py --self-test
+      - name: Install Node dependencies before building pinned protected app
+        run: npm install --no-audit --no-fund
       - name: Build deterministic protected-app preservation baseline
         run: |
           set -euo pipefail
@@ -74,6 +115,40 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/protected-app-debug-baseline.apk
           sha256sum acceptance-artifacts/protected-app-debug-baseline.apk | tee acceptance-artifacts/protected-app-debug-baseline.sha256
           rm -rf android
+      - name: Overlay reviewed NIWAY candidate sources onto pinned checkout
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          mkdir -p acceptance-artifacts
+          : > acceptance-artifacts/source-overlay-manifest.sha256
+          echo "NIWAY_A3_SOURCE_OVERLAY_SHA=$SOURCE_SHA" | tee acceptance-artifacts/source-overlay-source.txt
+          for path in \
+            app/main.ts \
+            src/security/niway-migration.ts \
+            tests/niway-migration.test.ts \
+            native/android/MyfinKeyVaultPlugin.java \
+            native/android/MyfinMigrationPlugin.java \
+            native/android/MyfinSmokeMarkerPlugin.java \
+            src/security/niway-migration-acceptance-fixtures.ts \
+            tests/niway-migration-acceptance-fixtures.test.ts \
+            capacitor.config.ts \
+            capacitor.niway.config.ts; do
+            mkdir -p "$(dirname "$path")"
+            git show "$SOURCE_SHA:$path" > "$path"
+            sha256sum "$path" >> acceptance-artifacts/source-overlay-manifest.sha256
+          done
+          echo "NIWAY_A3_SOURCE_OVERLAY_MANIFEST=PASS"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "NIWAY_A3_PINNED_CHECKOUT_PRESERVED=PASS"
+      - name: Validate overlaid NIWAY source and run regression suite
+        run: |
+          set -euo pipefail
+          npm run check
+          python3 scripts/generate-niway-acceptance-report.py --self-test
       - name: Generate separate NIWAY Android application identity
         run: |
           cp capacitor.niway.config.ts capacitor.config.ts

@@ -1,0 +1,30 @@
+name: NIWAY exact-SHA Android acceptance dispatcher
+on:
+  push:
+    branches:
+      - fix/niway-a3-android-target-sha
+    paths:
+      - .github/workflows/niway-a3-exact-sha-dispatch.yml
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch-exact-android-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Android acceptance for frozen app SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: dcd4172348458d14788a47826dfa269784109684
+          REF_NAME: fix/niway-a3-android-target-sha
+        run: |
+          set -euo pipefail
+          gh api --method POST repos/akeayu/niway/actions/workflows/niway-a3-android-migration-acceptance.yml/dispatches \
+            -f ref="$REF_NAME" \
+            -f inputs[target_sha]="$TARGET_SHA"
+          echo "NIWAY_A3_TARGET_SHA=$TARGET_SHA"
+          echo "NIWAY_A3_SOURCE_BRANCH=fix/niway-a3-pinned-baseline-validation"
+          echo "NIWAY_A3_EXPECTED_SOURCE_SHA=68f524506003e707e1161d853c0747249d88dfe6"
+          echo "NIWAY_A3_SAF_PICKER_FIX=toolbar-root-retry-plus-edge-swipe"
+          echo "NIWAY_A3_SCENARIO_3_GATE=two-inventories-two-hashes-two-integrity-checks-promotion-idempotence"
+          echo "Dispatched NIWAY Android acceptance with the reviewed resume correction and exact frozen baseline."

@@ -76,6 +76,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(harness).toContain("ResumedActivity:|topResumedActivity=|mFocusedApp=");
     expect(harness).toContain("historical");
     expect(harness).toContain("saf_marker_count()");
+    expect(harness).toContain("printf '%s' \"${count:-0}\"");
     expect(harness).toContain("marker_after > marker_before");
     const report=await readFile(new URL("../scripts/generate-niway-acceptance-report.py",import.meta.url),"utf8");
     expect(report).toContain("evidence_log = v1_log if scenario ==");

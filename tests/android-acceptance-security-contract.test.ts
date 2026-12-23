@@ -125,14 +125,30 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(targetBody).not.toContain("startsWith");
 
     expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database) && !isPromotedMigrationTarget(database))");
-    expect(keyVault).toContain('if ("niway_acceptance_personal_source".equals(database))');
-    expect(keyVault).toContain('"niway_acceptance_personal_source_wrapped_database_key"');
-    expect(keyVault).toContain('if ("niway_acceptance_business_source".equals(database))');
-    expect(keyVault).toContain('"niway_acceptance_business_source_wrapped_database_key"');
+    expect(keyVault).toContain('private String activePreference(String database) {\n        // The current migration format restores one shared database key for the\n        // personal and business workspaces. Keep source fixtures on this slot only\n        // until their disposable databases and key have been exported and discarded.\n        return ACTIVE;\n    }');
     expect(keyVault).toContain('"PROMOTED".equals(journal.optString("status"))');
     expect(keyVault).toContain("migrationJsonArrayContains(databases, database)");
     expect(keyVault).toContain("if (!targetFile.isFile()) return false;");
     expect(keyVault).toContain("requireOwnerUnlocked();");
+  });
+
+  it("discards the shared synthetic source key after V1/V2 exports and before writing import fixtures", async () => {
+    const fixtures = await readRepoFile("src/security/niway-migration-acceptance-fixtures.ts");
+    const exportAt = fixtures.indexOf("const v2=await new NiwayMigrationService(source).exportBundle(PASS);");
+    const discardAt = fixtures.indexOf("await keys.discardMigrationDatabaseKey();");
+    const writeAt = fixtures.indexOf("writeNiwayAcceptanceFixtureToDownloads({fileName,content})");
+    expect(exportAt).toBeGreaterThanOrEqual(0);
+    expect(discardAt).toBeGreaterThan(exportAt);
+    expect(writeAt).toBeGreaterThan(discardAt);
+  });
+
+  it("waits for DocumentsUI readiness and each Downloads navigation stage before selecting", async () => {
+    const script = await readRepoFile("scripts/verify-niway-migration-acceptance.sh");
+    expect(script).toContain("wait_for_documentsui 30");
+    expect(script).toContain('wait_for_text "Downloads" 10');
+    expect(script).toContain('wait_for_text "Files in Downloads" 15');
+    expect(script).toContain('wait_for_text "$filename" 30');
+    expect(script).toContain('saf-picker-roots-$attempt.xml');
   });
 
   it("passes Android run-as database inventory scripts as one quoted remote-shell argument", async () => {

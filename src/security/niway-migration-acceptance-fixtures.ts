@@ -72,6 +72,10 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
       exportOwnerMetadata:async()=>({ownerId:"niway-ci-owner-v1",locale:"am",calendarSystem:"ETHIOPIAN"})
     };
     const v2=await new NiwayMigrationService(source).exportBundle(PASS);
+    // All synthetic source SQLite files have been deleted and their encrypted
+    // exports/recovery envelopes are now in memory. Clear the shared source key
+    // so the first target restore can stage the recovered key without conflict.
+    await keys.discardMigrationDatabaseKey();
     for(const [fileName,content] of [["niway-acceptance-v1.json",v1],["niway-acceptance-v2.json",v2]] as const){
       const result=await writeNiwayAcceptanceFixtureToDownloads({fileName,content});
       if(!result.saved||result.bytes!==new TextEncoder().encode(content).length)throw new Error("Android did not persist the complete "+fileName+" fixture.");

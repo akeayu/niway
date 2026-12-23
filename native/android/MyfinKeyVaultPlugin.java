@@ -203,14 +203,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private String activePreference(String database) {
-        // Debug migration source fixtures must never occupy the recovered target-key slot.
-        // These exact disposable names receive isolated preferences; all real target and
-        // production databases retain the established active-key preference.
-        if ("niway_acceptance_personal_source".equals(database))
-            return "niway_acceptance_personal_source_wrapped_database_key";
-        if ("niway_acceptance_business_source".equals(database))
-            return "niway_acceptance_business_source_wrapped_database_key";
-        // Do not widen this mapping to arbitrary database names.
+        // The current migration format restores one shared database key for the
+        // personal and business workspaces. Keep source fixtures on this slot only
+        // until their disposable databases and key have been exported and discarded.
         return ACTIVE;
     }
     private String pendingPreference(String database) {

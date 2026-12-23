@@ -132,16 +132,77 @@ if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
   sleep 2
   return 0
 }
+wait_for_text(){
+  local needle="$1" timeout="${2:-20}" snapshot=""
+  for attempt in $(seq 1 "$timeout"); do
+    snapshot="$(dump_ui)"
+    if grep -Fq "$needle" <<< "$snapshot"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+wait_for_documentsui(){
+  local timeout="${1:-30}"
+  for attempt in $(seq 1 "$timeout"); do
+    if adb shell dumpsys activity activities | grep -Fq "com.android.documentsui/.picker.PickActivity" &&
+       wait_for_text "Show roots" 2; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
 select_fixture(){
-  local filename="$1"
-  # Navigate only when the requested fixture is not already visible. Keep every
-  # action bounded: repeated taps previously reopened the preview and cycled
-  # the picker for several minutes without ever selecting a document.
-  if ! dump_ui | grep -Fq "$filename"; then
-    tap_text_once "Show roots" || true
-    tap_text_once "Downloads" || true
-    tap_text_once "NIWAY-Acceptance" || true
+  local filename="$1" attempt ui=""
+  # Wait for the actual OPEN_DOCUMENT activity before interacting. The second
+  # fresh install can launch DocumentsUI later than the fixture-ready marker.
+  if ! wait_for_documentsui 30; then
+    dump_ui > "$ARTIFACTS/saf-picker-documentsui-not-ready.xml"
+    adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-documentsui-not-ready-activity.txt" 2>&1 || true
+    fail "DocumentsUI did not become ready for $filename"
+    return 1
   fi
+
+  ui="$(dump_ui)"
+  if ! grep -Fq "$filename" <<< "$ui"; then
+    for attempt in $(seq 1 3); do
+      ui="$(dump_ui)"
+      if grep -Fq "$filename" <<< "$ui"; then break; fi
+
+      # From Recent, open the roots drawer, then wait for the Downloads root.
+      if ! grep -Fq "Files in Downloads" <<< "$ui" &&
+         ! grep -Fq "NIWAY-Acceptance" <<< "$ui" &&
+         ! grep -Fq "Downloads" <<< "$ui"; then
+        tap_text_once "Show roots" || tap_text_once "Hide roots" || adb shell input tap 73 191
+        wait_for_text "Downloads" 10 || true
+        dump_ui > "$ARTIFACTS/saf-picker-roots-$attempt.xml"
+        ui="$(dump_ui)"
+      fi
+
+      # If we are in the roots drawer, select Downloads. If already in the
+      # Downloads directory, its header is "Files in Downloads".
+      if ! grep -Fq "Files in Downloads" <<< "$ui" &&
+         ! grep -Fq "NIWAY-Acceptance" <<< "$ui"; then
+        tap_text_once "Downloads" || true
+        wait_for_text "Files in Downloads" 15 || wait_for_text "NIWAY-Acceptance" 15 || true
+        dump_ui > "$ARTIFACTS/saf-picker-downloads-$attempt.xml"
+        ui="$(dump_ui)"
+      fi
+
+      # Open the acceptance folder only after the Downloads root is visible.
+      if ! grep -Fq "Files in NIWAY-Acceptance" <<< "$ui" &&
+         grep -Fq "NIWAY-Acceptance" <<< "$ui" &&
+         ! grep -Fq "$filename" <<< "$ui"; then
+        tap_text_once "NIWAY-Acceptance" || true
+        wait_for_text "$filename" 30 || true
+        dump_ui > "$ARTIFACTS/saf-picker-folder-$attempt.xml"
+        ui="$(dump_ui)"
+      fi
+
+      if grep -Fq "$filename" <<< "$ui"; then break; fi
+    done
+  fi
+
   if ! dump_ui | grep -Fq "$filename"; then
     dump_ui > "$ARTIFACTS/saf-picker-navigation-failed.xml"
     adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-navigation-failed-activity.txt" 2>&1 || true
@@ -170,8 +231,6 @@ select_fixture(){
     sleep 1
   done
 
-  # Some picker builds expose the selected row to Enter rather than a labelled
-  # action. Try once, then stop and preserve diagnostics instead of looping.
   adb shell input keyevent 66
   sleep 2
   if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then

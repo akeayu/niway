@@ -6,7 +6,7 @@ on:
       - fix/niway-a3-android-target-sha
       - fix/niway-a3-emulator-evidence-collection
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
     branches:
       - fix/niway-a3-android-target-sha
   workflow_dispatch:

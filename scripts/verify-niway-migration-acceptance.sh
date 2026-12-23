@@ -190,7 +190,11 @@ select_fixture(){
       # Some DocumentsUI builds omit the header phrase; a Downloads breadcrumb
       # plus a populated directory listing is sufficient.
       ui="$(dump_ui)"
-      if ! printf '%s' "$ui" | grep -Fq 'resource-id="com.android.documentsui:id/breadcrumb_text" text="Downloads"'; then
+      if ! printf '%s' "$ui" | python3 -c 'import sys,xml.etree.ElementTree as E
+try: root=E.fromstring(sys.stdin.read())
+except Exception: sys.exit(1)
+ok=any(n.attrib.get("resource-id")=="com.android.documentsui:id/breadcrumb_text" and n.attrib.get("text","").strip()=="Downloads" for n in root.iter("node"))
+sys.exit(0 if ok else 1)'; then
         dump_ui > "$ARTIFACTS/saf-picker-downloads-failed.xml"
         fail "DocumentsUI did not enter the Downloads directory"
         return 1

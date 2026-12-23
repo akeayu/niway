@@ -66,13 +66,19 @@ jobs:
       - name: Load acceptance scripts from exact PR source commit
         shell: bash
         env:
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_BRANCH: fix/niway-a3-pinned-baseline-validation
+          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && '11f602a82c50e595c61fddc15846ac02de209185' || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote origin "refs/heads/$SOURCE_BRANCH" > acceptance-artifacts/source-branch-head.txt
+          ACTUAL_SOURCE_SHA="$(cut -f1 acceptance-artifacts/source-branch-head.txt)"
+          test "$ACTUAL_SOURCE_SHA" = "$SOURCE_SHA"
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" fetch --no-tags --depth=1 origin "$SOURCE_SHA"
           unset GH_TOKEN AUTH_HEADER
+          echo "NIWAY_A3_SOURCE_BRANCH=$SOURCE_BRANCH"
+          echo "NIWAY_A3_SOURCE_SHA=$SOURCE_SHA"
           git show "$SOURCE_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
           git show "$SOURCE_SHA:scripts/verify-niway-migration-acceptance.sh" > scripts/verify-niway-migration-acceptance.sh
           chmod +x scripts/verify-niway-migration-acceptance.sh

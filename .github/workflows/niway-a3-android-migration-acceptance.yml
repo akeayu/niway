@@ -4,6 +4,7 @@ on:
     branches:
       - integration/niway-a2-reconciliation
       - fix/niway-a3-android-target-sha
+      - fix/niway-a3-emulator-evidence-collection
   workflow_dispatch:
     inputs:
       target_sha:
@@ -46,7 +47,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
           echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
-      - name: Load corrected evidence reporter from workflow revision
+      - name: Load corrected acceptance harness from workflow revision
         shell: bash
         env:
           WORKFLOW_SHA: ${{ github.sha }}
@@ -54,7 +55,10 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
           git show "$WORKFLOW_SHA:scripts/generate-niway-acceptance-report.py" > scripts/generate-niway-acceptance-report.py
+          git show "$WORKFLOW_SHA:scripts/verify-niway-migration-acceptance.sh" > scripts/verify-niway-migration-acceptance.sh
+          chmod +x scripts/verify-niway-migration-acceptance.sh
           python3 -m py_compile scripts/generate-niway-acceptance-report.py
+          bash -n scripts/verify-niway-migration-acceptance.sh
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:

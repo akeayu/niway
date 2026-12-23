@@ -47,9 +47,17 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
   const fixturePlan=niwayAcceptanceFixtureDatabasePlan();
   const names=fixturePlan.map(item=>item.targetDatabase);
   const exported=new Map<string,{expData:string;recovery:RecoveryEnvelopeV1;inventory:MigrationDatabaseSource}>();
+  const fixtureKeyFingerprints=new Set<string>();
   try{
     for(const {targetDatabase,sourceDatabase} of fixturePlan){
       const db=await CapacitorSqliteDatabase.open({database:sourceDatabase,encrypted:true,encryptionSecretProvider:keys,version:1});
+      const sourceKey=await keys.getOrCreateSecret(sourceDatabase);
+      const keyBytes=Uint8Array.from(atob(sourceKey),char=>char.charCodeAt(0));
+      const keyDigest=await crypto.subtle.digest("SHA-256",keyBytes);
+      const keyFingerprint=Array.from(new Uint8Array(keyDigest),byte=>byte.toString(16).padStart(2,"0")).join("");
+      if(fixtureKeyFingerprints.has(keyFingerprint))
+        throw new Error("Independent NIWAY acceptance databases unexpectedly share one SQLCipher key.");
+      fixtureKeyFingerprints.add(keyFingerprint);
       try{
         await applyAsyncMigrations(db,migrations);
         await db.run("CREATE TABLE IF NOT EXISTS niway_acceptance_fixture (fixture_id TEXT PRIMARY KEY, marker TEXT NOT NULL)");
@@ -81,5 +89,8 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
     await (CapacitorSQLite as unknown as {clearEncryptionSecret():Promise<void>}).clearEncryptionSecret().catch(()=>undefined);
     throw error;
   }
+  if(fixtureKeyFingerprints.size!==fixturePlan.length)
+    throw new Error("NIWAY acceptance fixture did not prove one independent SQLCipher key per database.");
+  console.info("NIWAY_MIGRATION_DATABASE_KEYS_DISTINCT:PASS");
   console.info("NIWAY_MIGRATION_FIXTURES_READY:PASS");
 }

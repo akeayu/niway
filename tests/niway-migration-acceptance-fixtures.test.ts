@@ -72,7 +72,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(main).toContain("NIWAY_MIGRATION_PROMOTED_IDEMPOTENCE_ACCEPTANCE:PASS");
     expect(main).toContain("async function continueAfterLocalOwnerUnlock");
     expect(main).toContain('journal?.status==="IMPORTING"');
-    expect(main).toContain('localOwnerVault.unlock({ownerId:"",unlockCredential:"MYFIN-CI-owner-passphrase-2026"})');
+    expect(main).toContain('localOwnerVault.unlock({ownerId:"",unlockCredential:"NIWAY-CI-Owner-Unlock-2026"})');
     expect(main).toContain("NIWAY_MIGRATION_OWNER_REUNLOCK_ACCEPTANCE:PASS");
     expect(main).toContain("await continueAfterLocalOwnerUnlock(session)");
     const restartStart=main.indexOf('}else if(prior.status==="IMPORTING"){');

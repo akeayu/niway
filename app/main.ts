@@ -1704,7 +1704,7 @@ function submitLocalOwnerForm(id:string) {
 }
 async function runLocalOwnerAcceptance() {
   const keyProvider=new AndroidKeystoreSecretProvider();
-  const credential="MYFIN-CI-owner-passphrase-2026";
+  const credential="NIWAY-CI-Owner-Unlock-2026";
   let stage="START";
   try {
     const hasOwner=await localOwnerVault.hasOwner();
@@ -1829,7 +1829,7 @@ async function runLocalOwnerAcceptance() {
     await localOwnerVault.recordAcceptanceMarker("FAIL_STAGE_"+stage).catch(()=>undefined);
     const rawReason=error instanceof Error?error.message:"UNKNOWN";
     const safeReason=rawReason
-      .replace(/MYFIN-CI-owner-passphrase-2026|MYFIN-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
+      .replace(/NIWAY-CI-Owner-Unlock-2026|MYFIN-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
       .toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,36)||"UNKNOWN";
     await localOwnerVault.recordAcceptanceMarker("FAIL_CAUSE_"+safeReason).catch(()=>undefined);
     await localOwnerVault.recordAcceptanceMarker("FAIL");
@@ -1975,7 +1975,7 @@ async function startAuthentication() {
           const currentSession=await localOwnerVault.currentSession();
           const session=currentSession&&await localOwnerVault.isUnlocked()
             ? currentSession
-            : await localOwnerVault.unlock({ownerId:"",unlockCredential:"MYFIN-CI-owner-passphrase-2026"});
+            : await localOwnerVault.unlock({ownerId:"",unlockCredential:"NIWAY-CI-Owner-Unlock-2026"});
           await continueAfterLocalOwnerUnlock(session);
           if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
             await emitNativeSmokeMarker("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS");

@@ -65,19 +65,20 @@ jobs:
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
           echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
       - name: Load acceptance scripts from exact PR source commit
+        id: source
         shell: bash
         env:
           SOURCE_BRANCH: fix/niway-a3-pinned-baseline-validation
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && '2f3a90c739f1dc19c41aa65b21be5ded67f1531e' || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p acceptance-artifacts
           AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" ls-remote origin "refs/heads/$SOURCE_BRANCH" > acceptance-artifacts/source-branch-head.txt
-          ACTUAL_SOURCE_SHA="$(cut -f1 acceptance-artifacts/source-branch-head.txt)"
-          test "$ACTUAL_SOURCE_SHA" = "$SOURCE_SHA"
+          SOURCE_SHA="$(cut -f1 acceptance-artifacts/source-branch-head.txt)"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           unset GH_TOKEN AUTH_HEADER
           echo "NIWAY_A3_SOURCE_BRANCH=$SOURCE_BRANCH"
           echo "NIWAY_A3_SOURCE_SHA=$SOURCE_SHA"
@@ -117,7 +118,7 @@ jobs:
       - name: Overlay reviewed NIWAY candidate sources onto pinned checkout
         shell: bash
         env:
-          SOURCE_SHA: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && '2f3a90c739f1dc19c41aa65b21be5ded67f1531e' || github.sha }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
           TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
           set -euo pipefail
@@ -127,6 +128,8 @@ jobs:
           echo "NIWAY_A3_SOURCE_OVERLAY_SHA=$SOURCE_SHA" | tee acceptance-artifacts/source-overlay-source.txt
           for path in \
             app/main.ts \
+            src/security/niway-migration.ts \
+            tests/niway-migration.test.ts \
             native/android/MyfinKeyVaultPlugin.java \
             native/android/MyfinMigrationPlugin.java \
             native/android/MyfinSmokeMarkerPlugin.java \

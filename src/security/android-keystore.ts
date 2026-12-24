@@ -219,6 +219,11 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     return (await nativeVault.readSmokeBackupFile()).content;
   }
 
+  async rekeyDatabaseKey(options: { database: string; rotationId: string; oldSecret: string; newSecret: string }): Promise<{ valid: boolean; cipherIntegrityErrorRows: number; sqliteIntegrityResult: string; pendingPreserved: boolean }> {
+    requireAndroid();
+    return nativeVault.rekeyDatabaseKey(options);
+  }
+
   async prepareDatabaseKeyRotation(database: string): Promise<{ rotationId: string; oldSecret: string; newSecret: string }> {
     requireAndroid();
     return nativeVault.prepareDatabaseKeyRotation({ database });

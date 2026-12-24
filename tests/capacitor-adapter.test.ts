@@ -76,8 +76,8 @@ describe("Capacitor SQLite async adapter contract", () => {
     expect(transactionMethods[0]).toBe("begin");
     expect(transactionMethods.at(-1)).toBe("commit");
     const statements = fake.calls.filter(call => call.method === "run").map(call => String(call.args[0]));
-    expect(statements.some(sql => sql.startsWith("INSERT INTO finance_commands"))).toBe(true);
-    expect(statements.some(sql => sql.startsWith("INSERT INTO accounting_audit_events"))).toBe(true);
+    expect(statements.some(sql => sql.startsWith("UPDATE finance_commands") || sql.startsWith("INSERT INTO finance_commands"))).toBe(true);
+    expect(statements.some(sql => sql.startsWith("INSERT OR IGNORE INTO accounting_audit_events"))).toBe(true);
     expect(statements.some(sql => sql.startsWith("INSERT INTO sync_outbox"))).toBe(true);
   });
 

@@ -18,8 +18,8 @@ async function isDatabaseKeyAccepted(sqlite: SqliteKeyRotationPort, database: st
 /** Repair the plugin's stored passphrase only after the candidate opens the real SQLCipher file. */
 /**
  * Two-phase rotation: stage a Keystore-wrapped key, rekey SQLCipher, verify the
- * real database with cipher_integrity_check, synchronize the plugin secret,
- * then promote the staged key. A crash leaves a journal for startup recovery.
+ * real database with cipher_integrity_check, then promote the staged key.
+ * A crash leaves a journal for startup recovery.
  */
 export async function rotateMyfinDatabaseKey(
   sqlite: SqliteKeyRotationPort,
@@ -34,15 +34,12 @@ export async function rotateMyfinDatabaseKey(
     if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
       throw new Error("SQLCipher did not open and integrity-check the database with the proposed key.");
     }
-    if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
-      throw new Error("SQLCipher verification failed after synchronizing the plugin secret.");
-    }
     await vault.commitDatabaseKeyRotation(staged.rotationId);
     return "ROTATED";
   } catch (error) {
     if (await isDatabaseKeyAccepted(sqlite, database, staged.newSecret)) {
       if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
-        throw new Error("New SQLCipher key is valid but plugin-secret reconciliation failed; pending rotation was preserved.", { cause: error });
+        throw new Error("New SQLCipher key is valid but Keystore promotion failed; pending rotation was preserved.", { cause: error });
       }
       await vault.commitDatabaseKeyRotation(staged.rotationId);
       return "RECONCILED_COMMIT";
@@ -68,9 +65,6 @@ export async function reconcilePendingMyfinKeyRotation(
     throw new Error("Pending MYFIN key-rotation journal is incomplete. Database access remains blocked.");
   }
   if (await isDatabaseKeyAccepted(sqlite, database, pending.newSecret)) {
-    if (!(await isDatabaseKeyAccepted(sqlite, database, pending.newSecret))) {
-      throw new Error("New key is valid but plugin-secret reconciliation did not restore database access.");
-    }
     await vault.commitDatabaseKeyRotation(pending.rotationId);
     return "RECONCILED_COMMIT";
   }

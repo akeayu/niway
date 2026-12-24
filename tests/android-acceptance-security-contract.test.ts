@@ -174,6 +174,8 @@ describe("MYFIN Android acceptance security contract", () => {
     const provider = await readRepoFile("src/security/android-keystore.ts");
     expect(provider).toContain('rekeyDatabaseKey: options => nativeVault.rekeyDatabaseKey(options)');
     expect(provider).not.toContain('CapacitorSQLite.changeEncryptionSecret');
+    expect(provider).not.toContain('CapacitorSQLite.setEncryptionSecret');
+    expect(provider).not.toContain('CapacitorSQLite.clearEncryptionSecret');
     const rotation = await readRepoFile("src/security/key-rotation.ts");
     expect(rotation).not.toContain('changeEncryptionSecret');
     expect(rotation).not.toContain('synchronizePluginSecret');

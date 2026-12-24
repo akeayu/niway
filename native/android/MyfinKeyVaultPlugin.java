@@ -830,6 +830,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String rotationId = call.getString("rotationId", "");
             String oldSecret = call.getString("oldSecret", "");
             String newSecret = call.getString("newSecret", "");
+            if (name == null || !name.matches("[a-zA-Z0-9_-]{1,64}") ||
+                rotationId == null || rotationId.isEmpty() || oldSecret == null || newSecret == null)
+                throw new IllegalArgumentException("Invalid database-scoped rekey request.");
             boolean acceptanceFixtureMode =
                 (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
                 prefs().getBoolean("niway_acceptance_fixture_mode", false) &&
@@ -838,9 +841,6 @@ public class MyfinKeyVaultPlugin extends Plugin {
                 requireOwnerUnlocked();
                 if (name.startsWith("myfin_business_")) requireBusinessPassword(name);
             }
-            if (name == null || !name.matches("[a-zA-Z0-9_-]{1,64}") ||
-                rotationId == null || rotationId.isEmpty() || oldSecret == null || newSecret == null)
-                throw new IllegalArgumentException("Invalid database-scoped rekey request.");
 
             requestedOld = Base64.decode(oldSecret, Base64.NO_WRAP);
             requestedNew = Base64.decode(newSecret, Base64.NO_WRAP);

@@ -1,5 +1,4 @@
 import { registerPlugin } from "@capacitor/core";
-import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { reconcilePendingMyfinKeyRotation, type SqliteKeyRotationPort } from "./key-rotation.js";
 import type { EncryptionSecretProvider } from "../storage/capacitor.js";
 
@@ -75,9 +74,6 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     return {
       rekeyDatabaseKey: options => nativeVault.rekeyDatabaseKey(options),
       verifyDatabaseKey: async options => ({ valid: await this.verifyDatabaseKey(options.database, options.secret) }),
-      checkEncryptionSecret: async options => ({ result: (await CapacitorSQLite.checkEncryptionSecret(options)).result === true }),
-      clearEncryptionSecret: () => CapacitorSQLite.clearEncryptionSecret(),
-      setEncryptionSecret: options => CapacitorSQLite.setEncryptionSecret(options)
     };
   }
 

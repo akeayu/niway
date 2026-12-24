@@ -1,9 +1,14 @@
 import type {
   AccountingCommandReceipt, AccountingJournalCommand, AccountingPostedJournal,
-  AccountingRepository
+  AccountingRepository, LegacyFinancePosting
 } from "./contracts.js";
 import { validateAccountingJournalCommand } from "./contracts.js";
 import { evaluateAccountingPostingGuards } from "./sqlite-repository.js";
+
+export interface AccountingCommandPostOptions {
+  readonly legacyEntityId?: string;
+  readonly legacyFinancePosting?: LegacyFinancePosting;
+}
 
 export type AccountingCommandPostResult =
   | { readonly status: "pending_approval"; readonly receipt: AccountingCommandReceipt }
@@ -32,7 +37,8 @@ async function commandHash(command: AccountingJournalCommand): Promise<string> {
 export async function postAccountingJournalCommand(
   repository: AccountingRepository,
   command: AccountingJournalCommand,
-  now: () => string = () => new Date().toISOString()
+  now: () => string = () => new Date().toISOString(),
+  options: AccountingCommandPostOptions = {}
 ): Promise<AccountingCommandPostResult> {
   validateAccountingJournalCommand(command);
   const payloadHash = await commandHash(command);
@@ -43,10 +49,27 @@ export async function postAccountingJournalCommand(
       if (receipt.commandId !== command.commandId || receipt.payloadHash !== payloadHash) {
         throw new Error("Accounting idempotency key was already used for a different command.");
       }
-      if (receipt.status === "posted") return { status: "duplicate", receipt, journal: null };
+      if (receipt.status === "posted") {
+        if (options.legacyEntityId) {
+          const mapping=await unit.findLegacyEntityBookMapping(options.legacyEntityId);
+          if(!mapping||mapping.scope.workspaceId!==command.scope.workspaceId||mapping.scope.legalEntityId!==command.scope.legalEntityId||mapping.scope.accountingBookId!==command.scope.accountingBookId||(mapping.scope.branchId??null)!==(command.scope.branchId??null))
+            throw new Error("Legacy entity has no matching verified accounting book mapping.");
+          const baseCurrency=await unit.findLegacyEntityBaseCurrency(options.legacyEntityId);
+          if(!baseCurrency||baseCurrency!==command.lines[0]?.functionalDebit.currency)throw new Error("Legacy finance functional currency does not match the registered entity base currency.");
+        }
+        if(options.legacyFinancePosting)await unit.persistLegacyFinancePosting(options.legacyFinancePosting);
+        return { status: "duplicate", receipt, journal: null };
+      }
       if (receipt.status === "rejected") throw new Error("Accounting command has been rejected.");
     }
 
+    if (options.legacyEntityId) {
+      const mapping=await unit.findLegacyEntityBookMapping(options.legacyEntityId);
+      if(!mapping||mapping.scope.workspaceId!==command.scope.workspaceId||mapping.scope.legalEntityId!==command.scope.legalEntityId||mapping.scope.accountingBookId!==command.scope.accountingBookId||(mapping.scope.branchId??null)!==(command.scope.branchId??null))
+        throw new Error("Legacy entity has no matching verified accounting book mapping.");
+      const baseCurrency=await unit.findLegacyEntityBaseCurrency(options.legacyEntityId);
+      if(!baseCurrency||baseCurrency!==command.lines[0]?.functionalDebit.currency)throw new Error("Legacy finance functional currency does not match the registered entity base currency.");
+    }
     const guard = await evaluateAccountingPostingGuards(unit, command);
     const timestamp = now();
 
@@ -114,6 +137,7 @@ export async function postAccountingJournalCommand(
       await unit.insertCommandReceipt(receipt);
     }
     await unit.insertPostedJournal(journal);
+    if(options.legacyFinancePosting)await unit.persistLegacyFinancePosting(options.legacyFinancePosting);
     const postedReceipt: AccountingCommandReceipt = {
       ...receipt,
       status: "posted",

@@ -83,7 +83,7 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       return r?{periodId:r.period_id,scope:mapScope(r),startDate:r.start_date,endDate:r.end_date,status:r.status,version:r.version,updatedAt:r.updated_at}:null;
     },
     async insertFiscalPeriod(p) {
-      if(!p.periodId.trim()||!p.startDate.match(/^\\d{4}-\\d{2}-\\d{2}$/)||!p.endDate.match(/^\\d{4}-\\d{2}-\\d{2}$/)||p.endDate<p.startDate||!Number.isInteger(p.version)||p.version<1) throw new Error("Invalid fiscal period.");
+      if(!p.periodId.trim()||!p.startDate.match(/^\d{4}-\d{2}-\d{2}$/)||!p.endDate.match(/^\d{4}-\d{2}-\d{2}$/)||p.endDate<p.startDate||!Number.isInteger(p.version)||p.version<1) throw new Error("Invalid fiscal period.");
       const n=await db.run("INSERT OR IGNORE INTO accounting_fiscal_periods(period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",[p.periodId,...scopeValues(p.scope),p.startDate,p.endDate,p.status,p.version,p.updatedAt]);
       if(n===1)return "inserted";
       const r=await db.get<any>("SELECT period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at FROM accounting_fiscal_periods WHERE period_id=?",[p.periodId]);
@@ -95,7 +95,7 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       return r?{policyId:r.policy_id,version:r.version,scope:mapScope(r),requireMakerChecker:!!r.require_maker_checker,minimumApprovals:r.minimum_approvals,allowSelfApproval:!!r.allow_self_approval,effectiveFrom:r.effective_from,...(r.effective_to?{effectiveTo:r.effective_to}:{})}:null;
     },
     async insertApprovalPolicy(p) {
-      if(!p.policyId.trim()||!p.version.trim()||!Number.isInteger(p.minimumApprovals)||p.minimumApprovals<0||p.minimumApprovals>10||!/^\\d{4}-\\d{2}-\\d{2}$/.test(p.effectiveFrom)||(p.effectiveTo!==undefined&&p.effectiveTo<p.effectiveFrom)) throw new Error("Invalid accounting approval policy.");
+      if(!p.policyId.trim()||!p.version.trim()||!Number.isInteger(p.minimumApprovals)||p.minimumApprovals<0||p.minimumApprovals>10||!/^\d{4}-\d{2}-\d{2}$/.test(p.effectiveFrom)||(p.effectiveTo!==undefined&&p.effectiveTo<p.effectiveFrom)) throw new Error("Invalid accounting approval policy.");
       const n=await db.run("INSERT OR IGNORE INTO accounting_approval_policies(policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to) VALUES(?,?,?,?,?,?,?,?,?,?,?)",[p.policyId,p.version,...scopeValues(p.scope),p.requireMakerChecker?1:0,p.minimumApprovals,p.allowSelfApproval?1:0,p.effectiveFrom,p.effectiveTo??null]);
       if(n===1)return "inserted";
       const r=await db.get<any>("SELECT policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to FROM accounting_approval_policies WHERE policy_id=? AND version=?",[p.policyId,p.version]);

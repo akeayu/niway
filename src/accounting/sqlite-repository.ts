@@ -1,0 +1,189 @@
+import type {
+  AccountingApprovalDecision, AccountingApprovalPolicy, AccountingAuditEvent, AccountingCommandReceipt,
+  AccountingFiscalPeriod, AccountingJournalCommand, AccountingOutboxEvent, AccountingPostedJournal,
+  AccountingRepository, AccountingScope, AccountingUnitOfWork, CurrencyPolicy, ExchangeRateSnapshot,
+  LegacyEntityBookMapping
+} from "./contracts.js";
+import {
+  validateCurrencyPolicy, validateExchangeRateSnapshot, validateLegacyEntityBookMapping
+} from "./contracts.js";
+import type { SqliteDatabase } from "../storage/sqlite.js";
+import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
+
+type SqlValue = string | number | bigint | null;
+interface Executor {
+  run(sql: string, values?: readonly SqlValue[]): Promise<number>;
+  get<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<T | null>;
+  all<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<readonly T[]>;
+}
+const json = (value: unknown) => JSON.stringify(value);
+const same = (a: unknown, b: unknown) => json(a) === json(b);
+function scopeValues(scope: AccountingScope): SqlValue[] {
+  return [scope.workspaceId, scope.legalEntityId, scope.branchId ?? null, scope.accountingBookId];
+}
+function mapScope(r: {workspace_id:string;legal_entity_id:string;branch_id:string|null;accounting_book_id:string}): AccountingScope {
+  return {workspaceId:r.workspace_id,legalEntityId:r.legal_entity_id,...(r.branch_id?{branchId:r.branch_id}:{}),accountingBookId:r.accounting_book_id};
+}
+function conflict(name: string): never { throw new Error(name + " identifier was reused with different content."); }
+function mapReceipt(r: any): AccountingCommandReceipt {
+  return {commandId:r.command_id,idempotencyKey:r.idempotency_key,accountingBookId:r.accounting_book_id,payloadHash:r.payload_hash,status:r.status,revision:r.revision,...(r.journal_id?{journalId:r.journal_id}:{}),updatedAt:r.updated_at};
+}
+function mapPolicy(r: any): CurrencyPolicy {
+  return {currency:r.currency,version:r.version,scale:r.scale,roundingMode:r.rounding_mode,effectiveFrom:r.effective_from,...(r.effective_to?{effectiveTo:r.effective_to}:{})};
+}
+function mapFx(r: any): ExchangeRateSnapshot {
+  return {id:r.id,baseCurrency:r.base_currency,quoteCurrency:r.quote_currency,numerator:r.numerator,denominator:r.denominator,source:r.source,observedAt:r.observed_at,capturedAt:r.captured_at};
+}
+function makeUnit(db: Executor): AccountingUnitOfWork {
+  return {
+    async findLegacyEntityBookMapping(id) {
+      const r=await db.get<any>("SELECT legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by FROM accounting_legacy_entity_book_mappings WHERE legacy_entity_id=?",[id]);
+      return r?{legacyEntityId:r.legacy_entity_id,scope:{workspaceId:r.workspace_id,legalEntityId:r.legal_entity_id,...(r.branch_id?{branchId:r.branch_id}:{}),accountingBookId:r.accounting_book_id},mappingVersion:r.mapping_version,verifiedAt:r.verified_at,verifiedBy:r.verified_by}:null;
+    },
+    async insertLegacyEntityBookMapping(m) {
+      validateLegacyEntityBookMapping(m);
+      const values=[m.legacyEntityId,...scopeValues(m.scope),m.mappingVersion,m.verifiedAt,m.verifiedBy];
+      const n=await db.run("INSERT OR IGNORE INTO accounting_legacy_entity_book_mappings(legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by) VALUES(?,?,?,?,?,?,?,?)",values);
+      if(n===1)return "inserted";
+      const existing=await this.findLegacyEntityBookMapping(m.legacyEntityId);
+      if(!existing||!same(existing,m))return conflict("Legacy mapping");
+      return "duplicate";
+    },
+    async findCommandReceipt(book,key) {
+      const r=await db.get<any>("SELECT command_id,idempotency_key,accounting_book_id,payload_hash,status,revision,journal_id,updated_at FROM accounting_command_receipts WHERE accounting_book_id=? AND idempotency_key=?",[book,key]);
+      return r?mapReceipt(r):null;
+    },
+    async findCurrencyPolicy(currency,version) {
+      const r=await db.get<any>("SELECT currency,version,scale,rounding_mode,effective_from,effective_to FROM accounting_currency_policies WHERE currency=? AND version=?",[currency,version]);
+      return r?mapPolicy(r):null;
+    },
+    async insertCurrencyPolicy(p) {
+      validateCurrencyPolicy(p);
+      const n=await db.run("INSERT OR IGNORE INTO accounting_currency_policies(currency,version,scale,rounding_mode,effective_from,effective_to) VALUES(?,?,?,?,?,?)",[p.currency,p.version,p.scale,p.roundingMode,p.effectiveFrom,p.effectiveTo??null]);
+      if(n===1)return "inserted";
+      const existing=await this.findCurrencyPolicy(p.currency,p.version);
+      if(!existing||!same(existing,p))return conflict("Currency policy");
+      return "duplicate";
+    },
+    async findExchangeRateSnapshot(id) {
+      const r=await db.get<any>("SELECT id,base_currency,quote_currency,numerator,denominator,source,observed_at,captured_at FROM accounting_exchange_rate_snapshots WHERE id=?",[id]);
+      return r?mapFx(r):null;
+    },
+    async insertExchangeRateSnapshot(s) {
+      validateExchangeRateSnapshot(s);
+      const n=await db.run("INSERT OR IGNORE INTO accounting_exchange_rate_snapshots(id,base_currency,quote_currency,numerator,denominator,source,observed_at,captured_at) VALUES(?,?,?,?,?,?,?,?)",[s.id,s.baseCurrency,s.quoteCurrency,s.numerator,s.denominator,s.source,s.observedAt,s.capturedAt]);
+      if(n===1)return "inserted";
+      const existing=await this.findExchangeRateSnapshot(s.id);
+      if(!existing||!same(existing,s))return conflict("Exchange-rate snapshot");
+      return "duplicate";
+    },
+    async findFiscalPeriod(scope,date) {
+      const r=await db.get<any>("SELECT period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at FROM accounting_fiscal_periods WHERE workspace_id=? AND legal_entity_id=? AND accounting_book_id=? AND (branch_id IS ? OR branch_id=?) AND start_date<=? AND end_date>=? ORDER BY version DESC LIMIT 1",[scope.workspaceId,scope.legalEntityId,scope.accountingBookId,scope.branchId??null,scope.branchId??null,date,date]);
+      return r?{periodId:r.period_id,scope:mapScope(r),startDate:r.start_date,endDate:r.end_date,status:r.status,version:r.version,updatedAt:r.updated_at}:null;
+    },
+    async findApprovalPolicy(scope,date) {
+      const r=await db.get<any>("SELECT policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to FROM accounting_approval_policies WHERE workspace_id=? AND legal_entity_id=? AND accounting_book_id=? AND (branch_id IS ? OR branch_id=?) AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",[scope.workspaceId,scope.legalEntityId,scope.accountingBookId,scope.branchId??null,scope.branchId??null,date,date]);
+      return r?{policyId:r.policy_id,version:r.version,scope:mapScope(r),requireMakerChecker:!!r.require_maker_checker,minimumApprovals:r.minimum_approvals,allowSelfApproval:!!r.allow_self_approval,effectiveFrom:r.effective_from,...(r.effective_to?{effectiveTo:r.effective_to}:{})}:null;
+    },
+    async listApprovalDecisions(commandId) {
+      const rows=await db.all<any>("SELECT decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version FROM accounting_approval_decisions WHERE command_id=? ORDER BY decided_at,decision_id",[commandId]);
+      return rows.map(r=>({decisionId:r.decision_id,commandId:r.command_id,actorId:r.actor_id,outcome:r.outcome,reason:r.reason,decidedAt:r.decided_at,policyVersion:r.policy_version}));
+    },
+    async insertApprovalDecision(d) {
+      const n=await db.run("INSERT OR IGNORE INTO accounting_approval_decisions(decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version) VALUES(?,?,?,?,?,?,?)",[d.decisionId,d.commandId,d.actorId,d.outcome,d.reason,d.decidedAt,d.policyVersion]);
+      if(n===1)return "inserted";
+      const existing=await db.get<any>("SELECT decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version FROM accounting_approval_decisions WHERE decision_id=?",[d.decisionId]);
+      if(!existing||!same({decisionId:existing.decision_id,commandId:existing.command_id,actorId:existing.actor_id,outcome:existing.outcome,reason:existing.reason,decidedAt:existing.decided_at,policyVersion:existing.policy_version},d))return conflict("Approval decision");
+      return "duplicate";
+    },
+    async insertCommandReceipt(r) {
+      const n=await db.run("INSERT OR IGNORE INTO accounting_command_receipts(command_id,idempotency_key,accounting_book_id,payload_hash,status,revision,journal_id,updated_at) VALUES(?,?,?,?,?,?,?,?)",[r.commandId,r.idempotencyKey,r.accountingBookId,r.payloadHash,r.status,r.revision,r.journalId??null,r.updatedAt]);
+      if(n===1)return "inserted";
+      const existing=await this.findCommandReceipt(r.accountingBookId,r.idempotencyKey);
+      if(!existing||!same(existing,r))return conflict("Command receipt");
+      return "duplicate";
+    },
+    async updateCommandReceipt(r,expectedRevision) {
+      const n=await db.run("UPDATE accounting_command_receipts SET status=?,revision=?,journal_id=?,updated_at=? WHERE command_id=? AND accounting_book_id=? AND revision=?",[r.status,r.revision,r.journalId??null,r.updatedAt,r.commandId,r.accountingBookId,expectedRevision]);
+      return n===1;
+    },
+    async insertPostedJournal(j) {
+      const n=await db.run("INSERT OR IGNORE INTO accounting_posted_journals(journal_id,accounting_book_id,idempotency_key,command_json,posted_at,content_hash) VALUES(?,?,?,?,?,?)",[j.journalId,j.command.scope.accountingBookId,j.command.idempotencyKey,json(j.command),j.postedAt,j.contentHash]);
+      if(n===1)return;
+      const r=await db.get<any>("SELECT journal_id,accounting_book_id,idempotency_key,command_json,posted_at,content_hash FROM accounting_posted_journals WHERE accounting_book_id=? AND idempotency_key=?",[j.command.scope.accountingBookId,j.command.idempotencyKey]);
+      if(!r||r.journal_id!==j.journalId||r.command_json!==json(j.command)||r.posted_at!==j.postedAt||r.content_hash!==j.contentHash)conflict("Posted journal");
+    },
+    async appendAuditEvent(e) {
+      const n=await db.run("INSERT OR IGNORE INTO accounting_uow_audit_events(event_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,aggregate_type,aggregate_id,event_type,actor_id,occurred_at,reason,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",[e.eventId,...scopeValues(e.scope),e.aggregateType,e.aggregateId,e.eventType,e.actorId,e.occurredAt,e.reason??null,json(e.metadata)]);
+      if(n===1)return;
+      const r=await db.get<any>("SELECT workspace_id,legal_entity_id,branch_id,accounting_book_id,aggregate_type,aggregate_id,event_type,actor_id,occurred_at,reason,metadata_json FROM accounting_uow_audit_events WHERE event_id=?",[e.eventId]);
+      if(!r||!same({scope:mapScope(r),aggregateType:r.aggregate_type,aggregateId:r.aggregate_id,eventType:r.event_type,actorId:r.actor_id,occurredAt:r.occurred_at,...(r.reason?{reason:r.reason}:{}),metadata:JSON.parse(r.metadata_json)},{scope:e.scope,aggregateType:e.aggregateType,aggregateId:e.aggregateId,eventType:e.eventType,actorId:e.actorId,occurredAt:e.occurredAt,...(e.reason?{reason:e.reason}:{}),metadata:e.metadata}))conflict("Accounting audit event");
+    },
+    async enqueueOutboxEvent(e) {
+      const payload=json(e.payload);
+      const n=await db.run("INSERT OR IGNORE INTO accounting_outbox_events(event_id,idempotency_key,aggregate_id,aggregate_version,event_type,occurred_at,payload_json) VALUES(?,?,?,?,?,?,?)",[e.eventId,e.idempotencyKey,e.aggregateId,e.aggregateVersion,e.eventType,e.occurredAt,payload]);
+      if(n===1)return "inserted";
+      const r=await db.get<any>("SELECT event_id,aggregate_id,aggregate_version,event_type,occurred_at,payload_json FROM accounting_outbox_events WHERE idempotency_key=?",[e.idempotencyKey]);
+      if(!r||r.event_id!==e.eventId||r.aggregate_id!==e.aggregateId||r.aggregate_version!==e.aggregateVersion||r.event_type!==e.eventType||r.occurred_at!==e.occurredAt||r.payload_json!==payload)return conflict("Accounting outbox event");
+      return "duplicate";
+    }
+  };
+}
+
+/** Node SQLite implementation. One BEGIN IMMEDIATE transaction owns every UoW call. */
+export class NodeSqliteAccountingRepository implements AccountingRepository {
+  private tail: Promise<void> = Promise.resolve();
+  constructor(private readonly db: SqliteDatabase) { this.db.exec("PRAGMA foreign_keys=ON"); }
+  async transaction<T>(work:(unit:AccountingUnitOfWork)=>Promise<T>):Promise<T> {
+    let release!:()=>void; const turn=new Promise<void>(resolve=>{release=resolve;});
+    const previous=this.tail; this.tail=previous.then(()=>turn); await previous;
+    const exec:Executor={
+      run:async(sql,v=[])=>Number(this.db.prepare(sql).run(...v).changes),
+      get:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).get(...v) as T|null,
+      all:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).all(...v) as T[]
+    };
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      const result=await work(makeUnit(exec));
+      this.db.exec("COMMIT"); return result;
+    } catch(error) {
+      try{this.db.exec("ROLLBACK");}catch{/* preserve transaction failure */}
+      throw error;
+    } finally { release(); }
+  }
+}
+
+/** Capacitor SQLite implementation. Every query runs on the transaction connection. */
+export class CapacitorSqliteAccountingRepository implements AccountingRepository {
+  constructor(private readonly db: AsyncSqliteDatabase) {}
+  transaction<T>(work:(unit:AccountingUnitOfWork)=>Promise<T>):Promise<T> {
+    return this.db.transaction(connection=>work(makeUnit({
+      run:async(sql,v=[]) => (await connection.run(sql,v)).changes,
+      get:async<T extends object>(sql:string,v:readonly SqlValue[]=[]) => (await connection.query<T>(sql,v))[0]??null,
+      all:async<T extends object>(sql:string,v:readonly SqlValue[]=[]) => connection.query<T>(sql,v)
+    })));
+  }
+}
+
+export type AccountingPostingGuardResult =
+  | { readonly status: "ready"; readonly period: AccountingFiscalPeriod; readonly policy: AccountingApprovalPolicy }
+  | { readonly status: "pending_approval"; readonly period: AccountingFiscalPeriod; readonly policy: AccountingApprovalPolicy; readonly approvals: number };
+
+/** Fail closed: a missing/closed period or missing policy never permits posting. */
+export async function evaluateAccountingPostingGuards(
+  unit: AccountingUnitOfWork, command: AccountingJournalCommand
+): Promise<AccountingPostingGuardResult> {
+  const period=await unit.findFiscalPeriod(command.scope,command.effectiveDate);
+  if(!period)throw new Error("No fiscal period covers the journal effective date; posting is blocked.");
+  if(period.status!=="open")throw new Error("Fiscal period is "+period.status+"; posting is blocked.");
+  const policy=await unit.findApprovalPolicy(command.scope,command.effectiveDate);
+  if(!policy)throw new Error("No effective approval policy exists for this accounting book; posting is blocked.");
+  const decisions=await unit.listApprovalDecisions(command.commandId);
+  if(decisions.some(d=>d.outcome==="rejected"))throw new Error("Accounting command has been rejected.");
+  const approvals=decisions.filter(d=>d.outcome==="approved"&&d.policyVersion===policy.version);
+  const uniqueActors=new Set(approvals.map(d=>d.actorId));
+  if(!policy.allowSelfApproval&&uniqueActors.has(command.actorId))uniqueActors.delete(command.actorId);
+  const required=Math.max(policy.minimumApprovals,policy.requireMakerChecker?1:0);
+  if(uniqueActors.size<required)return {status:"pending_approval",period,policy,approvals:uniqueActors.size};
+  return {status:"ready",period,policy};
+}

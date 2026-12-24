@@ -159,9 +159,22 @@ export type AccountingPostingResult =
   | { readonly status: "posted" | "duplicate"; readonly journal: AccountingPostedJournal; readonly receipt: AccountingCommandReceipt }
   | { readonly status: "pending_approval"; readonly receipt: AccountingCommandReceipt };
 
+export type AccountingFiscalPeriodStatus = "open" | "soft_closed" | "closed";
+
+export interface AccountingFiscalPeriod {
+  readonly periodId: string;
+  readonly scope: AccountingScope;
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly status: AccountingFiscalPeriodStatus;
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
 export interface AccountingApprovalPolicy {
   readonly policyId: string;
   readonly version: string;
+  readonly scope: AccountingScope;
   readonly requireMakerChecker: boolean;
   readonly minimumApprovals: number;
   readonly allowSelfApproval: boolean;
@@ -201,7 +214,14 @@ export interface AccountingUnitOfWork {
   findLegacyEntityBookMapping(legacyEntityId: string): Promise<LegacyEntityBookMapping | null>;
   findCommandReceipt(accountingBookId: AccountingBookId, idempotencyKey: string): Promise<AccountingCommandReceipt | null>;
   findCurrencyPolicy(currency: CurrencyCode, version: string): Promise<CurrencyPolicy | null>;
+  insertCurrencyPolicy(policy: CurrencyPolicy): Promise<"inserted" | "duplicate">;
   findExchangeRateSnapshot(snapshotId: string): Promise<ExchangeRateSnapshot | null>;
+  insertExchangeRateSnapshot(snapshot: ExchangeRateSnapshot): Promise<"inserted" | "duplicate">;
+  insertLegacyEntityBookMapping(mapping: LegacyEntityBookMapping): Promise<"inserted" | "duplicate">;
+  findFiscalPeriod(scope: AccountingScope, effectiveDate: string): Promise<AccountingFiscalPeriod | null>;
+  findApprovalPolicy(scope: AccountingScope, effectiveDate: string): Promise<AccountingApprovalPolicy | null>;
+  listApprovalDecisions(commandId: AccountingCommandId): Promise<readonly AccountingApprovalDecision[]>;
+  insertApprovalDecision(decision: AccountingApprovalDecision): Promise<"inserted" | "duplicate">;
   insertCommandReceipt(receipt: AccountingCommandReceipt): Promise<"inserted" | "duplicate">;
   updateCommandReceipt(receipt: AccountingCommandReceipt, expectedRevision: number): Promise<boolean>;
   insertPostedJournal(journal: AccountingPostedJournal): Promise<void>;

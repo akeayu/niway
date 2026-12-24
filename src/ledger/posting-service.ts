@@ -5,7 +5,10 @@ export interface LedgerTransaction {
   assertAccountsBelongToEntity(entityId:string,accountLines:readonly {accountId:string;currency:string}[]):Promise<void>;
   /** Must rely on database uniqueness constraints and commit atomically. */
   insertPostedEntry(entry:PostedJournalEntry):Promise<void>;
-  /** Optional same-transaction outbox capability supplied by repositories that support atomic local enqueue. */
+  /** Same-transaction command receipt, audit and outbox writes. */
+  persistFinanceCommandReceipt?(receipt: { readonly commandId:string; readonly entityId:string; readonly idempotencyKey:string; readonly commandType:"transaction.record"; readonly payloadJson:string; readonly payloadHash:string; readonly journalEntryId:string; readonly createdAt:string; readonly updatedAt:string }):Promise<void>;
+  appendAccountingAuditEvent?(event: { readonly eventId:string; readonly entityId:string; readonly aggregateId:string; readonly eventType:string; readonly actorId:string; readonly occurredAt:string; readonly metadataJson:string }):Promise<void>;
+  /** Same-transaction outbox capability supplied by both SQLite adapters. */
   enqueueOutboxCommand?<T>(command: { readonly commandId:string; readonly idempotencyKey:string; readonly aggregateId:string; readonly aggregateVersion:number; readonly commandType:string; readonly payload:T; readonly createdAt:string; readonly status:"pending"|"in_flight"|"acknowledged"|"rejected"; readonly attempts:number }):Promise<"inserted"|"duplicate">;
 }
 export interface LedgerRepository { /** Implement as a serializable transaction or equivalent atomic unit. */ transaction<T>(work:(tx:LedgerTransaction)=>Promise<T>):Promise<T> }
@@ -20,7 +23,12 @@ function canonicalJournal(e:JournalEntryInput):string {
     .sort((a,b)=>a.accountId.localeCompare(b.accountId)||a.currency.localeCompare(b.currency)||a.debitMinor.localeCompare(b.debitMinor)||a.creditMinor.localeCompare(b.creditMinor));
   return JSON.stringify({id:e.id,entityId:e.entityId,idempotencyKey:e.idempotencyKey,effectiveDate:e.effectiveDate,recordedAt:e.recordedAt,calendarSystem:e.calendarSystem,calendarAlgorithmVersion:e.calendarAlgorithmVersion,sourceReference:e.sourceReference,reversesEntryId:e.reversesEntryId??null,lines});
 }
-export async function postJournalEntry(input:JournalEntryInput,repository:LedgerRepository,now:()=>string=()=>new Date().toISOString()):Promise<PostingResult> {
+export interface AtomicPostingEffects {
+  readonly commandReceipt?: { readonly commandId:string; readonly entityId:string; readonly idempotencyKey:string; readonly commandType:"transaction.record"; readonly payloadJson:string; readonly payloadHash:string; readonly journalEntryId:string; readonly createdAt:string; readonly updatedAt:string };
+  readonly auditEvent?: { readonly eventId:string; readonly entityId:string; readonly aggregateId:string; readonly eventType:string; readonly actorId:string; readonly occurredAt:string; readonly metadataJson:string };
+  readonly outboxCommand?: { readonly commandId:string; readonly idempotencyKey:string; readonly aggregateId:string; readonly aggregateVersion:number; readonly commandType:string; readonly payload:unknown; readonly createdAt:string; readonly status:"pending"|"in_flight"|"acknowledged"|"rejected"; readonly attempts:number };
+}
+export async function postJournalEntry(input:JournalEntryInput,repository:LedgerRepository,now:()=>string=()=>new Date().toISOString(),effects?:AtomicPostingEffects):Promise<PostingResult> {
   validateJournalEntry(input);
   const hash=await sha256Hex(canonicalJournal(input));
   return repository.transaction(async tx=>{
@@ -31,6 +39,19 @@ export async function postJournalEntry(input:JournalEntryInput,repository:Ledger
     await tx.assertAccountsBelongToEntity(input.entityId,accountLines);
     const entry=createPostedEntry(input,now(),hash);
     await tx.insertPostedEntry(entry);
+    if(effects?.commandReceipt){
+      if(!tx.persistFinanceCommandReceipt) throw new Error("Repository does not support atomic finance command receipts.");
+      if(effects.commandReceipt.journalEntryId!==entry.id) throw new Error("Finance command receipt journal ID does not match the posted journal.");
+      await tx.persistFinanceCommandReceipt(effects.commandReceipt);
+    }
+    if(effects?.auditEvent){
+      if(!tx.appendAccountingAuditEvent) throw new Error("Repository does not support atomic accounting audit events.");
+      await tx.appendAccountingAuditEvent(effects.auditEvent);
+    }
+    if(effects?.outboxCommand){
+      if(!tx.enqueueOutboxCommand) throw new Error("Repository does not support atomic outbox enqueue.");
+      await tx.enqueueOutboxCommand(effects.outboxCommand);
+    }
     return {status:"posted",entry};
   });
 }

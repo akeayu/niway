@@ -39,6 +39,16 @@ jobs:
         run: npm run build:android-smoke
       - name: Generate Capacitor Android project
         run: npx cap add android
+      - name: Prepare Capacitor smoke web assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s www/index.html
+          rm -rf www-app
+          mkdir -p www-app
+          cp -a www/. www-app/
+          test -s www-app/index.html
+          echo "PASS: Android smoke web assets are staged at Capacitor's configured webDir."
       - name: Disable automatic Android app-data backup
         run: node scripts/patch-android-manifest.mjs
       - name: Sync native Capacitor plugins

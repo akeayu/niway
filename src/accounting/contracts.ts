@@ -16,13 +16,37 @@ export interface AccountingScope {
   readonly accountingBookId: AccountingBookId;
 }
 
+export type CurrencyRoundingMode = "half_up" | "half_even" | "toward_zero" | "away_from_zero";
+
+export interface CurrencyPolicy {
+  readonly currency: CurrencyCode;
+  readonly version: string;
+  readonly scale: number;
+  readonly roundingMode: CurrencyRoundingMode;
+  readonly effectiveFrom: string;
+  readonly effectiveTo?: string;
+}
+
 export interface CurrencyAmount {
   /** Exact ISO 4217-style three-letter code. */
   readonly currency: CurrencyCode;
   /** Versioned currency precision policy, 0–6 decimal places. */
+  readonly currencyPolicyVersion: string;
   readonly scale: number;
   /** Unsigned integer minor units encoded as a decimal string. */
   readonly minorUnits: string;
+}
+
+export interface ExchangeRateSnapshot {
+  readonly id: string;
+  readonly baseCurrency: CurrencyCode;
+  readonly quoteCurrency: CurrencyCode;
+  /** Exact positive rational quote-units per base-unit. */
+  readonly numerator: string;
+  readonly denominator: string;
+  readonly source: string;
+  readonly observedAt: string;
+  readonly capturedAt: string;
 }
 
 export interface AccountingCalendarInput {
@@ -130,6 +154,8 @@ export interface AccountingOutboxEvent {
  */
 export interface AccountingUnitOfWork {
   findCommandReceipt(accountingBookId: AccountingBookId, idempotencyKey: string): Promise<AccountingCommandReceipt | null>;
+  findCurrencyPolicy(currency: CurrencyCode, version: string): Promise<CurrencyPolicy | null>;
+  findExchangeRateSnapshot(snapshotId: string): Promise<ExchangeRateSnapshot | null>;
   insertCommandReceipt(receipt: AccountingCommandReceipt): Promise<"inserted" | "duplicate">;
   updateCommandReceipt(receipt: AccountingCommandReceipt, expectedRevision: number): Promise<boolean>;
   insertPostedJournal(journal: AccountingPostedJournal): Promise<void>;
@@ -155,10 +181,41 @@ function validOffsetTimestamp(value: string): boolean {
   return !Number.isNaN(Date.parse(value)) && /(Z|[+-]\d{2}:\d{2})$/.test(value);
 }
 
+export function validateCurrencyPolicy(policy: CurrencyPolicy): void {
+  if (!/^[A-Z]{3}$/.test(policy.currency)) throw new Error("Currency policy requires a three-letter currency code.");
+  requireText(policy.version, "Currency policy version");
+  if (!Number.isInteger(policy.scale) || policy.scale < 0 || policy.scale > 6) {
+    throw new Error("Currency policy scale must be between 0 and 6.");
+  }
+  if (!["half_up", "half_even", "toward_zero", "away_from_zero"].includes(policy.roundingMode)) {
+    throw new Error("Unsupported currency rounding mode.");
+  }
+  if (!validIsoDate(policy.effectiveFrom) ||
+      (policy.effectiveTo !== undefined && (!validIsoDate(policy.effectiveTo) || policy.effectiveTo < policy.effectiveFrom))) {
+    throw new Error("Currency policy effective dates are invalid.");
+  }
+}
+
+export function validateExchangeRateSnapshot(snapshot: ExchangeRateSnapshot): void {
+  requireText(snapshot.id, "Exchange-rate snapshot ID");
+  if (!/^[A-Z]{3}$/.test(snapshot.baseCurrency) || !/^[A-Z]{3}$/.test(snapshot.quoteCurrency) ||
+      snapshot.baseCurrency === snapshot.quoteCurrency) {
+    throw new Error("Exchange-rate snapshot currencies are invalid.");
+  }
+  if (!/^[1-9][0-9]*$/.test(snapshot.numerator) || !/^[1-9][0-9]*$/.test(snapshot.denominator)) {
+    throw new Error("Exchange rate must use a positive integer rational numerator and denominator.");
+  }
+  requireText(snapshot.source, "Exchange-rate source");
+  if (!validOffsetTimestamp(snapshot.observedAt) || !validOffsetTimestamp(snapshot.capturedAt)) {
+    throw new Error("Exchange-rate timestamps require UTC or explicit offsets.");
+  }
+}
+
 function amountMinor(value: CurrencyAmount, label: string): bigint {
   if (!/^[A-Z]{3}$/.test(value.currency) || !Number.isInteger(value.scale) || value.scale < 0 || value.scale > 6) {
     throw new Error(label + " has an invalid currency scale.");
   }
+  requireText(value.currencyPolicyVersion, label + " currency policy version");
   if (!/^(0|[1-9]\d*)$/.test(value.minorUnits)) {
     throw new Error(label + " must use unsigned integer minor units.");
   }
@@ -166,8 +223,9 @@ function amountMinor(value: CurrencyAmount, label: string): bigint {
 }
 
 function validateAmountPair(debit: CurrencyAmount, credit: CurrencyAmount, label: string): "debit" | "credit" {
-  if (debit.currency !== credit.currency || debit.scale !== credit.scale) {
-    throw new Error(label + " debit and credit must use the same currency and scale.");
+  if (debit.currency !== credit.currency || debit.scale !== credit.scale ||
+      debit.currencyPolicyVersion !== credit.currencyPolicyVersion) {
+    throw new Error(label + " debit and credit must use the same currency and precision policy.");
   }
   const debitMinor = amountMinor(debit, label + " debit");
   const creditMinor = amountMinor(credit, label + " credit");
@@ -200,9 +258,10 @@ export function validateAccountingJournalCommand(command: AccountingJournalComma
 
   let functionalCurrency: CurrencyCode | undefined;
   let functionalScale: number | undefined;
+  let functionalPolicyVersion: string | undefined;
   let functionalDebits = 0n;
   let functionalCredits = 0n;
-  const transactionScales = new Map<CurrencyCode, number>();
+  const transactionPolicies = new Map<CurrencyCode, string>();
 
   for (const line of command.lines) {
     requireText(line.accountId, "Journal line account ID");
@@ -214,16 +273,19 @@ export function validateAccountingJournalCommand(command: AccountingJournalComma
     if (line.transactionDebit.currency !== line.functionalDebit.currency && !line.exchangeRateId?.trim()) {
       throw new Error("A foreign-currency journal line requires a persisted exchange-rate snapshot ID.");
     }
-    const priorScale = transactionScales.get(line.transactionDebit.currency);
-    if (priorScale !== undefined && priorScale !== line.transactionDebit.scale) {
-      throw new Error("A transaction currency cannot use multiple scales in one journal.");
+    const transactionPolicy = line.transactionDebit.scale + ":" + line.transactionDebit.currencyPolicyVersion;
+    const priorPolicy = transactionPolicies.get(line.transactionDebit.currency);
+    if (priorPolicy !== undefined && priorPolicy !== transactionPolicy) {
+      throw new Error("A transaction currency cannot mix precision policies in one journal.");
     }
-    transactionScales.set(line.transactionDebit.currency, line.transactionDebit.scale);
+    transactionPolicies.set(line.transactionDebit.currency, transactionPolicy);
     if (functionalCurrency === undefined) {
       functionalCurrency = line.functionalDebit.currency;
       functionalScale = line.functionalDebit.scale;
-    } else if (functionalCurrency !== line.functionalDebit.currency || functionalScale !== line.functionalDebit.scale) {
-      throw new Error("All journal lines must use one functional currency and scale.");
+      functionalPolicyVersion = line.functionalDebit.currencyPolicyVersion;
+    } else if (functionalCurrency !== line.functionalDebit.currency || functionalScale !== line.functionalDebit.scale ||
+        functionalPolicyVersion !== line.functionalDebit.currencyPolicyVersion) {
+      throw new Error("All journal lines must use one functional currency and precision policy.");
     }
     if (transactionSide === "debit") {
       functionalDebits += amountMinor(line.functionalDebit, "Functional debit");

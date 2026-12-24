@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { currencyCode } from "../src/domain/money.js";
-import { validateAccountingJournalCommand, type AccountingJournalCommand, type CurrencyAmount } from "../src/accounting/contracts.js";
+import { validateAccountingJournalCommand, validateCurrencyPolicy, validateExchangeRateSnapshot, type AccountingJournalCommand, type CurrencyAmount } from "../src/accounting/contracts.js";
 
 const amount = (minorUnits: string, currency = "ETB", scale = 2): CurrencyAmount => ({
-  minorUnits, currency: currencyCode(currency), scale
+  minorUnits, currency: currencyCode(currency), currencyPolicyVersion: currency.toLowerCase() + "-policy-v1", scale
 });
 
 function command(overrides: Partial<AccountingJournalCommand> = {}): AccountingJournalCommand {
@@ -60,6 +60,32 @@ describe("shared accounting command contract", () => {
     expect(() => validateAccountingJournalCommand({ ...value, lines })).toThrow(/unsigned integer minor units/i);
     lines[0] = { ...lines[0]!, transactionDebit: amount("12500", "ETB", 7) };
     expect(() => validateAccountingJournalCommand({ ...value, lines })).toThrow(/invalid currency scale/i);
+  });
+
+  it("requires one versioned currency precision policy per currency within a journal", () => {
+    const value = command();
+    const lines = [...value.lines];
+    lines[1] = { ...lines[1]!, transactionCredit: { ...amount("12500"), currencyPolicyVersion: "etb-policy-v2" } };
+    expect(() => validateAccountingJournalCommand({ ...value, lines })).toThrow(/same currency and precision policy/i);
+  });
+
+  it("validates versioned currency policies and exact rational exchange-rate snapshots", () => {
+    expect(() => validateCurrencyPolicy({
+      currency: currencyCode("ETB"), version: "etb-v1", scale: 2, roundingMode: "half_even", effectiveFrom: "2026-01-01"
+    })).not.toThrow();
+    expect(() => validateCurrencyPolicy({
+      currency: currencyCode("ETB"), version: "etb-v1", scale: 7, roundingMode: "half_even", effectiveFrom: "2026-01-01"
+    })).toThrow(/scale must be between/i);
+    expect(() => validateExchangeRateSnapshot({
+      id: "fx-1", baseCurrency: currencyCode("USD"), quoteCurrency: currencyCode("ETB"),
+      numerator: "125", denominator: "1", source: "approved-rate-source",
+      observedAt: "2026-12-24T09:00:00Z", capturedAt: "2026-12-24T09:01:00Z"
+    })).not.toThrow();
+    expect(() => validateExchangeRateSnapshot({
+      id: "fx-2", baseCurrency: currencyCode("USD"), quoteCurrency: currencyCode("ETB"),
+      numerator: "125.5", denominator: "1", source: "approved-rate-source",
+      observedAt: "2026-12-24T09:00:00Z", capturedAt: "2026-12-24T09:01:00Z"
+    })).toThrow(/positive integer rational/i);
   });
 
   it("rejects invalid dates and unsafe idempotency keys", () => {

@@ -47,6 +47,8 @@ jobs:
           cache-cleanup: on-success
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Run TypeScript typecheck and full Vitest suite
+        run: npm run check
       - name: Build normal Android app bundle with default startup mode
         shell: bash
         env:

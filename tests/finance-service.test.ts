@@ -337,8 +337,9 @@ describe("ledger-derived account balances and net worth",()=>{
       .run("draft-only", "personal", "draft-only-key", "2026-12-12", "2026-12-12T08:00:00Z", "GREGORIAN", "gc-iso-1", "synthetic-draft");
     native.prepare("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,?,?,?,?)")
       .run("draft-only:1", "draft-only", "personal", cash.id, "ETB", 900000, 0);
+    const income = (await service.listAccounts("personal")).find(account => account.accountType === "income")!;
     native.prepare("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,?,?,?,?)")
-      .run("draft-only:2", "draft-only", "personal", savings.id, "ETB", 0, 900000);
+      .run("draft-only:2", "draft-only", "personal", income.id, "ETB", 0, 900000);
     const balances=await service.listAccountBalances("personal");
     expect(balances.find(a=>a.accountId===cash.id)?.balanceMinor).toBe("5500");
     expect(balances.find(a=>a.accountId===savings.id)?.balanceMinor).toBe("2000");

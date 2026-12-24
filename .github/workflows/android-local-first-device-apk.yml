@@ -1,9 +1,10 @@
-name: MYFIN Android local-first device APK
+name: NIWAY Android local-first device APK
 on:
   push:
     branches:
       - build/android-local-first-device-apk
       - build/niway-full-ui-device-apk
+      - fix/niway-branding-device-ui
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
@@ -11,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: myfin-android-device-apk
+  group: niway-android-device-apk
   cancel-in-progress: false
 jobs:
   build-device-apk:
@@ -63,8 +64,8 @@ jobs:
           for marker in 'id="dashboard"' 'id="transactions"' 'id="accounts"' 'id="reports"' 'id="settings"' 'id="profile"' 'id="subscriptions"' 'id="about"' 'class="sidebar"' 'class="nav"'; do
             grep -q "$marker" www-app/index.html
           done
-          if grep -Eiq 'MYFIN([[:space:]—.!?:,]|$)|MYFIN logo|MYFIN splash screen|Unlock MYFIN|About MYFIN|Welcome to MYFIN|Sign in to MYFIN' www-app/index.html; then
-            echo "ERROR: legacy MYFIN branding remains in the packaged HTML."
+          if grep -Eiq 'MYFIN([[:space:]—.!?:,]|$)|MYFIN logo|MYFIN splash screen|Unlock MYFIN|About MYFIN|Welcome to MYFIN|Sign in to MYFIN' www-app/index.html app/main.ts; then
+            echo "ERROR: legacy MYFIN branding remains in user-facing app content."
             exit 1
           fi
           echo "PASS: full multi-page NIWAY UI, desktop sidebar and mobile navigation are packaged; legacy UI branding is absent."
@@ -126,7 +127,7 @@ jobs:
       - name: Upload physical-device validation APK
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-local-first-device-validation-debug-${{ github.sha }}
+          name: niway-local-first-device-validation-debug-${{ github.sha }}
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256

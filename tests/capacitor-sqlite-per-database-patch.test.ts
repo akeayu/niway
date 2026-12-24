@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   patchCapacitorSQLitePluginSource,
   patchCapacitorSQLiteSource,
@@ -9,6 +11,14 @@ import {
 const marker = "NIWAY_SQLCIPHER_DATABASE_SCOPED_KEYS_V1";
 
 describe("pinned Capacitor SQLite database-scoped SQLCipher patch", () => {
+  it("registers the per-database key on the native plugin, not the SQLiteConnection wrapper", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/storage/capacitor.ts"), "utf8");
+    expect(source).toContain('import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from "@capacitor-community/sqlite";');
+    expect(source).toContain("(CapacitorSQLite as unknown as {");
+    expect(source).toContain("}).setDatabaseEncryptionSecret({ database: options.database, passphrase: verifiedDatabaseSecret });");
+    expect(source).not.toContain("(sqlite as unknown as {");
+  });
+
   it("binds a distinct key to each native Database instance, not the shared secret store", () => {
     const source = [
       "    private final UtilsSecret _uSecret;",

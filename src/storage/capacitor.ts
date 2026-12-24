@@ -1,4 +1,4 @@
-import { SQLiteConnection, type SQLiteDBConnection } from "@capacitor-community/sqlite";
+import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from "@capacitor-community/sqlite";
 import type { JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { LedgerRepository, LedgerTransaction } from "../ledger/posting-service.js";
 
@@ -94,7 +94,7 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
       if (verifiedDatabaseSecret.length < 32) throw new Error("The Android Keystore provider returned an insufficient secret.");
       // NIWAY_SQLCIPHER_DATABASE_SCOPED_KEYS_V1: bind the Keystore key to this
       // native Database instance. Never mutate Capacitor SQLite's global secret.
-      await (sqlite as unknown as {
+      await (CapacitorSQLite as unknown as {
         setDatabaseEncryptionSecret(options: { database: string; passphrase: string }): Promise<void>;
       }).setDatabaseEncryptionSecret({ database: options.database, passphrase: verifiedDatabaseSecret });
     }

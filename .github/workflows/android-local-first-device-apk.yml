@@ -5,6 +5,7 @@ on:
       - build/android-local-first-device-apk
       - build/niway-full-ui-device-apk
       - fix/niway-branding-device-ui
+      - feat/accounting-unit-of-work-policy-guards
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification

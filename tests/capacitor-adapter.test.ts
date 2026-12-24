@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { SQLiteConnection, SQLiteDBConnection } from "@capacitor-community/sqlite";
-import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
+import { CapacitorSqliteDatabase, CapacitorLedgerRepository, applyAsyncMigrations } from "../src/storage/capacitor.js";
 
 function fakeConnection() {
   const calls: Array<{ method: string; args: unknown[] }> = [];
@@ -16,6 +16,7 @@ function fakeConnection() {
     query: vi.fn(async (...args: unknown[]) => {
       calls.push({ method: "query", args });
       const sql = String(args[0]);
+      if (sql.startsWith("SELECT command_id,aggregate_id,aggregate_version,command_type,payload_json FROM sync_outbox")) return { values: [] };
       if (sql.startsWith("SELECT checksum FROM schema_migrations")) return { values: migrationChecksum ? [{ checksum: migrationChecksum }] : [] };
       if (sql.startsWith("SELECT id, checksum FROM schema_migrations")) return { values: migrationChecksum ? [{ id: "001_base.sql", checksum: migrationChecksum }] : [] };
       return { values: [{ id: "x" }] };
@@ -48,6 +49,52 @@ describe("Capacitor SQLite async adapter contract", () => {
     expect(fake.native.commitTransaction).toHaveBeenCalledTimes(1);
     await expect(db.transaction(async () => { throw new Error("abort"); })).rejects.toThrow("abort");
     expect(fake.native.rollbackTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists receipt, audit and outbox through the same Capacitor transaction", async () => {
+    const fake = fakeConnection();
+    const db = CapacitorSqliteDatabase.fromConnection(fake.connection);
+    const repository = new CapacitorLedgerRepository(db);
+    await repository.transaction(async tx => {
+      await tx.persistFinanceCommandReceipt?.({
+        commandId: "cmd-1", entityId: "entity-1", idempotencyKey: "idem-1",
+        commandType: "transaction.record", payloadJson: "{}", payloadHash: "a".repeat(64),
+        journalEntryId: "journal-1", createdAt: "2026-12-24T10:00:00Z", updatedAt: "2026-12-24T10:01:00Z"
+      });
+      await tx.appendAccountingAuditEvent?.({
+        eventId: "audit-1", entityId: "entity-1", aggregateId: "journal-1",
+        eventType: "journal.posted", actorId: "owner-1", occurredAt: "2026-12-24T10:01:00Z",
+        metadataJson: "{}"
+      });
+      await tx.enqueueOutboxCommand?.({
+        commandId: "outbox-1", idempotencyKey: "outbox-idem-1", aggregateId: "journal-1",
+        aggregateVersion: 1, commandType: "journal.post", payload: { journalId: "journal-1" },
+        createdAt: "2026-12-24T10:01:00Z", status: "pending", attempts: 0
+      });
+    });
+    const transactionMethods = fake.calls.map(call => call.method);
+    expect(transactionMethods[0]).toBe("begin");
+    expect(transactionMethods.at(-1)).toBe("commit");
+    const statements = fake.calls.filter(call => call.method === "run").map(call => String(call.args[0]));
+    expect(statements.some(sql => sql.startsWith("INSERT INTO finance_commands"))).toBe(true);
+    expect(statements.some(sql => sql.startsWith("INSERT INTO accounting_audit_events"))).toBe(true);
+    expect(statements.some(sql => sql.startsWith("INSERT INTO sync_outbox"))).toBe(true);
+  });
+
+  it("rolls back Capacitor transaction when an atomic side effect fails", async () => {
+    const fake = fakeConnection();
+    const db = CapacitorSqliteDatabase.fromConnection(fake.connection);
+    const repository = new CapacitorLedgerRepository(db);
+    await expect(repository.transaction(async tx => {
+      await tx.appendAccountingAuditEvent?.({
+        eventId: "audit-fail", entityId: "entity-1", aggregateId: "journal-1",
+        eventType: "journal.posted", actorId: "owner-1", occurredAt: "2026-12-24T10:01:00Z",
+        metadataJson: "{}"
+      });
+      throw new Error("injected atomic side-effect failure");
+    })).rejects.toThrow(/injected atomic side-effect failure/i);
+    expect(fake.native.rollbackTransaction).toHaveBeenCalledTimes(1);
+    expect(fake.native.commitTransaction).not.toHaveBeenCalled();
   });
 
   it("rejects nested transactions and use after close", async () => {

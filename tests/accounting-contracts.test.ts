@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { currencyCode } from "../src/domain/money.js";
-import { validateAccountingJournalCommand, validateCurrencyPolicy, validateExchangeRateSnapshot, type AccountingJournalCommand, type CurrencyAmount } from "../src/accounting/contracts.js";
+import { legacyEntityAccountingScope, validateAccountingJournalCommand, validateCurrencyPolicy, validateExchangeRateSnapshot, validateLegacyEntityBookMapping, type AccountingJournalCommand, type CurrencyAmount, type LegacyEntityBookMapping } from "../src/accounting/contracts.js";
 
 const amount = (minorUnits: string, currency = "ETB", scale = 2): CurrencyAmount => ({
   minorUnits, currency: currencyCode(currency), currencyPolicyVersion: currency.toLowerCase() + "-policy-v1", scale
@@ -86,6 +86,20 @@ describe("shared accounting command contract", () => {
       numerator: "125.5", denominator: "1", source: "approved-rate-source",
       observedAt: "2026-12-24T09:00:00Z", capturedAt: "2026-12-24T09:01:00Z"
     })).toThrow(/positive integer rational/i);
+  });
+
+  it("requires a verified explicit legacy entity-to-book mapping without deriving scope IDs", () => {
+    const mapping: LegacyEntityBookMapping = {
+      legacyEntityId: "legacy-business-1",
+      scope: { workspaceId: "workspace-1", legalEntityId: "legal-entity-1", accountingBookId: "book-statutory" },
+      mappingVersion: "legacy-map-v1",
+      verifiedAt: "2026-12-24T10:00:00Z",
+      verifiedBy: "owner-1"
+    };
+    expect(() => validateLegacyEntityBookMapping(mapping)).not.toThrow();
+    expect(legacyEntityAccountingScope(mapping)).toEqual(mapping.scope);
+    expect(() => validateLegacyEntityBookMapping({ ...mapping, verifiedBy: "" })).toThrow(/verifier is required/i);
+    expect(() => validateLegacyEntityBookMapping({ ...mapping, verifiedAt: "unverified" })).toThrow(/verified timestamp/i);
   });
 
   it("rejects invalid dates and unsafe idempotency keys", () => {

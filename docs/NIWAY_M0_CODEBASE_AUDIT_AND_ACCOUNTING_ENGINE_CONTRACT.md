@@ -391,7 +391,7 @@ Do not add all these tables in one migration. Build only the minimum schema requ
 - [x] Specify the shared atomic repository unit-of-work API for Node SQLite and Capacitor SQLite; concrete adapters remain a later acceptance gate.
 - [x] Add regression test proving account balances and financial summaries exclude non-posted entries.
 - [ ] Add concurrency/idempotency tests for same key/same payload, same key/different payload, simultaneous same-key submissions, process interruption and outbox atomicity.
-- [ ] Define the legacy entity-to-book mapping and upgrade fixtures before schema migration.
+- [x] Define a typed, explicitly verified legacy entity-to-book mapping contract; schema-upgrade fixtures remain required before any migration.
 
 ### M2 — Core accounting engine vertical slice
 - [ ] Implement typed command validation and one posting orchestrator over the existing journal repository.

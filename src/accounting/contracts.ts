@@ -16,6 +16,37 @@ export interface AccountingScope {
   readonly accountingBookId: AccountingBookId;
 }
 
+/**
+ * Explicit compatibility mapping for legacy entities. Never derive a legal
+ * entity or book silently from an old entity ID; migrations must supply and
+ * verify this mapping before a legacy journal is upgraded.
+ */
+export interface LegacyEntityBookMapping {
+  readonly legacyEntityId: string;
+  readonly scope: AccountingScope;
+  readonly mappingVersion: string;
+  readonly verifiedAt: string;
+  readonly verifiedBy: AccountingActorId;
+}
+
+export function validateLegacyEntityBookMapping(mapping: LegacyEntityBookMapping): void {
+  requireText(mapping.legacyEntityId, "Legacy entity ID");
+  requireText(mapping.scope.workspaceId, "Mapped workspace ID");
+  requireText(mapping.scope.legalEntityId, "Mapped legal entity ID");
+  requireText(mapping.scope.accountingBookId, "Mapped accounting book ID");
+  if (mapping.scope.branchId !== undefined) requireText(mapping.scope.branchId, "Mapped branch ID");
+  requireText(mapping.mappingVersion, "Legacy mapping version");
+  requireText(mapping.verifiedBy, "Legacy mapping verifier");
+  if (!validOffsetTimestamp(mapping.verifiedAt)) {
+    throw new Error("Legacy entity mapping requires a verified timestamp with UTC or explicit offset.");
+  }
+}
+
+export function legacyEntityAccountingScope(mapping: LegacyEntityBookMapping): AccountingScope {
+  validateLegacyEntityBookMapping(mapping);
+  return Object.freeze({ ...mapping.scope });
+}
+
 export type CurrencyRoundingMode = "half_up" | "half_even" | "toward_zero" | "away_from_zero";
 
 export interface CurrencyPolicy {
@@ -167,6 +198,7 @@ export interface AccountingOutboxEvent {
  * equivalent conflict-detecting transactions.
  */
 export interface AccountingUnitOfWork {
+  findLegacyEntityBookMapping(legacyEntityId: string): Promise<LegacyEntityBookMapping | null>;
   findCommandReceipt(accountingBookId: AccountingBookId, idempotencyKey: string): Promise<AccountingCommandReceipt | null>;
   findCurrencyPolicy(currency: CurrencyCode, version: string): Promise<CurrencyPolicy | null>;
   findExchangeRateSnapshot(snapshotId: string): Promise<ExchangeRateSnapshot | null>;

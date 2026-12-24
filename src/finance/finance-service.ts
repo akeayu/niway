@@ -1,4 +1,7 @@
-import { postJournalEntry, sha256Hex, type LedgerRepository } from "../ledger/posting-service.js";
+import { postJournalEntry, sha256Hex, journalEntryContentHash, type LedgerRepository } from "../ledger/posting-service.js";
+import { postAccountingJournalCommand } from "../accounting/posting-service.js";
+import { CapacitorSqliteAccountingRepository } from "../accounting/sqlite-repository.js";
+import type { AccountingJournalCommand, LegacyFinancePosting } from "../accounting/contracts.js";
 import type { CalendarSystem, JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
@@ -49,6 +52,13 @@ interface FinanceCommandRow {
 const NOW = () => new Date().toISOString();
 const ID = () => globalThis.crypto.randomUUID();
 
+export class FinanceCommandPendingApprovalError extends Error {
+  constructor(readonly commandId: string) {
+    super("Finance command is pending approval; no legacy journal has been posted.");
+    this.name = "FinanceCommandPendingApprovalError";
+  }
+}
+
 function validateIdempotencyKey(value: string): string {
   const key = value.trim();
   if (!/^[A-Za-z0-9:_-]{8,128}$/.test(key)) throw new Error("A stable transaction idempotency key (8–128 safe characters) is required.");
@@ -63,7 +73,10 @@ function validateEffectiveDate(value: string): string {
 }
 
 export class FinanceService {
-  constructor(private readonly db: AsyncSqliteDatabase) {}
+  private readonly accountingRepository: CapacitorSqliteAccountingRepository;
+  constructor(private readonly db: AsyncSqliteDatabase) {
+    this.accountingRepository = new CapacitorSqliteAccountingRepository(db);
+  }
 
   /** Seeds only requested finance entities atomically; new users start personal-only. */
   async initialize(entities: readonly FinanceEntity[] = ["personal"], options: { entityProfiles?: Readonly<Record<string, { displayName?: string; baseCurrency?: string }>> } = {}): Promise<void> {
@@ -403,7 +416,14 @@ export class FinanceService {
       try {
         await this.processStoredCommand(command);
         processed++;
-      } catch {
+      } catch (error) {
+        if (error instanceof FinanceCommandPendingApprovalError) {
+          await this.db.run(
+            "UPDATE finance_commands SET last_error_code='AWAITING_APPROVAL',updated_at=? WHERE command_id=? AND status='pending'",
+            [NOW(), command.command_id]
+          );
+          continue;
+        }
         failed++;
         await this.db.run(
           "UPDATE finance_commands SET last_error_code='RECOVERY_RETRY_REQUIRED',updated_at=? WHERE command_id=? AND status='pending'",
@@ -523,7 +543,6 @@ export class FinanceService {
       throw new Error("Stored transaction command failed its integrity check.");
     }
     const { intent } = payload;
-    const counterpartType = intent.type === "income" ? "income" : "expense";
     const entry: JournalEntryInput = {
       id: payload.journalEntryId, entityId: intent.entityId, idempotencyKey: command.idempotency_key,
       effectiveDate: intent.effectiveDate, recordedAt: payload.recordedAt,
@@ -540,26 +559,100 @@ export class FinanceService {
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ]
     };
-    const postedAt = NOW();
-    const result = await postJournalEntry(entry, this.ledgerRepository(), () => postedAt, {
-      commandReceipt: {
-        commandId: command.command_id, entityId: command.entity_id, idempotencyKey: command.idempotency_key,
-        commandType: "transaction.record", payloadJson: command.payload_json, payloadHash: command.payload_hash,
-        journalEntryId: entry.id, createdAt: payload.recordedAt, updatedAt: postedAt
-      },
-      auditEvent: {
-        eventId: "audit_" + command.command_id, entityId: command.entity_id, aggregateId: entry.id,
-        eventType: "journal.posted", actorId: "system:local-finance-service", occurredAt: payload.recordedAt,
-        metadataJson: JSON.stringify({ commandId: command.command_id, idempotencyKey: command.idempotency_key, payloadHash: command.payload_hash, sourceReference: entry.sourceReference })
-      },
-      outboxCommand: {
-        commandId: "outbox_" + command.command_id, idempotencyKey: "ledger-post:" + command.idempotency_key,
-        aggregateId: entry.id, aggregateVersion: 1, commandType: "journal.post",
-        payload: { journalEntryId: entry.id, entityId: command.entity_id, commandPayloadHash: command.payload_hash },
-        createdAt: payload.recordedAt, status: "pending", attempts: 0
+
+    const currency = currencyCode(intent.currency);
+    const context = await this.accountingRepository.transaction(async unit => {
+      const mapping = await unit.findLegacyEntityBookMapping(intent.entityId);
+      if (!mapping) throw new Error("Legacy finance entity has no explicitly verified accounting book mapping; posting is blocked.");
+      const baseCurrency = await unit.findLegacyEntityBaseCurrency(intent.entityId);
+      if (!baseCurrency || baseCurrency !== currency) {
+        throw new Error("Legacy finance posting requires a persisted FX snapshot when transaction currency differs from the entity base currency.");
       }
+      const policy = await unit.findEffectiveCurrencyPolicy(currency, intent.effectiveDate);
+      if (!policy) throw new Error("No effective persisted currency precision policy exists for " + currency + "; posting is blocked.");
+      return { scope: mapping.scope, policy };
     });
-    return result.entry;
+
+    const amount = (minorUnits: bigint) => ({
+      currency,
+      currencyPolicyVersion: context.policy.version,
+      scale: context.policy.scale,
+      minorUnits: minorUnits.toString()
+    });
+    const accountingCommand: AccountingJournalCommand = {
+      schemaVersion: 1,
+      commandId: command.command_id,
+      idempotencyKey: command.idempotency_key,
+      scope: context.scope,
+      effectiveDate: entry.effectiveDate,
+      recordedAt: entry.recordedAt,
+      calendarInput: {
+        system: entry.calendarSystem === "ETHIOPIAN" ? "ETHIOPIAN" : "GREGORIAN",
+        algorithmVersion: entry.calendarAlgorithmVersion
+      },
+      source: { module: "finance", recordType: "transaction", recordId: entry.id },
+      actorId: "system:local-finance-service",
+      lines: entry.lines.map(line => ({
+        accountId: line.accountId,
+        transactionDebit: amount(line.debitMinor),
+        transactionCredit: amount(line.creditMinor),
+        functionalDebit: amount(line.debitMinor),
+        functionalCredit: amount(line.creditMinor),
+        dimensions: {},
+        ...(line.memo ? { memo: line.memo } : {})
+      }))
+    };
+    const postedAt = NOW();
+    const contentHash = await journalEntryContentHash(entry);
+    const legacyPosting: LegacyFinancePosting = {
+      legacyEntityId: intent.entityId,
+      journal: {
+        id: entry.id,
+        entityId: entry.entityId,
+        idempotencyKey: entry.idempotencyKey,
+        effectiveDate: entry.effectiveDate,
+        recordedAt: entry.recordedAt,
+        calendarSystem: entry.calendarSystem,
+        calendarAlgorithmVersion: entry.calendarAlgorithmVersion,
+        sourceReference: entry.sourceReference,
+        postedAt,
+        contentHash,
+        lines: entry.lines.map(line => ({
+          accountId: line.accountId,
+          currency: line.currency,
+          debitMinor: line.debitMinor.toString(),
+          creditMinor: line.creditMinor.toString(),
+          ...(line.memo ? { memo: line.memo } : {})
+        }))
+      },
+      command: {
+        commandId: command.command_id,
+        entityId: command.entity_id,
+        idempotencyKey: command.idempotency_key,
+        payloadHash: command.payload_hash,
+        journalEntryId: entry.id,
+        updatedAt: postedAt
+      }
+    };
+    const result = await postAccountingJournalCommand(
+      this.accountingRepository,
+      accountingCommand,
+      () => postedAt,
+      { legacyEntityId: intent.entityId, legacyFinancePosting: legacyPosting }
+    );
+    if (result.status === "pending_approval") {
+      await this.db.run(
+        "UPDATE finance_commands SET last_error_code='AWAITING_APPROVAL',updated_at=? WHERE command_id=? AND status='pending'",
+        [postedAt, command.command_id]
+      );
+      throw new FinanceCommandPendingApprovalError(command.command_id);
+    }
+    const rows = await this.db.query<any>(
+      "SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",
+      [entry.id, intent.entityId]
+    );
+    if (!rows[0]) throw new Error("Accounting command posted without its corresponding legacy finance journal.");
+    return this.readPosted(this.db, rows[0]);
   }
 
   async listTransactions(entityId: FinanceEntity): Promise<readonly FinanceTransaction[]> {

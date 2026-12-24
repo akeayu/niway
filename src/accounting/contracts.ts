@@ -212,8 +212,10 @@ export interface AccountingOutboxEvent {
  */
 export interface AccountingUnitOfWork {
   findLegacyEntityBookMapping(legacyEntityId: string): Promise<LegacyEntityBookMapping | null>;
+  findLegacyEntityBaseCurrency(legacyEntityId: string): Promise<CurrencyCode | null>;
   findCommandReceipt(accountingBookId: AccountingBookId, idempotencyKey: string): Promise<AccountingCommandReceipt | null>;
   findCurrencyPolicy(currency: CurrencyCode, version: string): Promise<CurrencyPolicy | null>;
+  findEffectiveCurrencyPolicy(currency: CurrencyCode, effectiveDate: string): Promise<CurrencyPolicy | null>;
   insertCurrencyPolicy(policy: CurrencyPolicy): Promise<"inserted" | "duplicate">;
   findExchangeRateSnapshot(snapshotId: string): Promise<ExchangeRateSnapshot | null>;
   insertExchangeRateSnapshot(snapshot: ExchangeRateSnapshot): Promise<"inserted" | "duplicate">;
@@ -229,6 +231,32 @@ export interface AccountingUnitOfWork {
   insertPostedJournal(journal: AccountingPostedJournal): Promise<void>;
   appendAuditEvent(event: AccountingAuditEvent): Promise<void>;
   enqueueOutboxEvent(event: AccountingOutboxEvent): Promise<"inserted" | "duplicate">;
+  persistLegacyFinancePosting(posting: LegacyFinancePosting): Promise<void>;
+}
+
+export interface LegacyFinancePosting {
+  readonly legacyEntityId: string;
+  readonly journal: {
+    readonly id: string;
+    readonly entityId: string;
+    readonly idempotencyKey: string;
+    readonly effectiveDate: string;
+    readonly recordedAt: string;
+    readonly calendarSystem: "ETHIOPIAN" | "GREGORIAN";
+    readonly calendarAlgorithmVersion: string;
+    readonly sourceReference: string;
+    readonly postedAt: string;
+    readonly contentHash: string;
+    readonly lines: readonly { readonly accountId: string; readonly currency: CurrencyCode; readonly debitMinor: string; readonly creditMinor: string; readonly memo?: string }[];
+  };
+  readonly command: {
+    readonly commandId: string;
+    readonly entityId: string;
+    readonly idempotencyKey: string;
+    readonly payloadHash: string;
+    readonly journalEntryId: string;
+    readonly updatedAt: string;
+  };
 }
 
 export interface AccountingRepository {

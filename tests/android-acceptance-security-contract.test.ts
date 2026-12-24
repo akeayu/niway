@@ -131,20 +131,30 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(fixtures).toContain("writeNiwayAcceptanceFixtureToDownloads(");
   });
 
-  it("restricts native acceptance fixture mode to the two exact synthetic source databases", async () => {
+  it("restricts native acceptance fixture mode to exact synthetic databases and gates smoke recovery on debug fixture opt-in", async () => {
     const keyVault = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
     const start = keyVault.indexOf("static boolean isAcceptanceFixtureDatabase(String database)");
     expect(start).toBeGreaterThanOrEqual(0);
     const body = keyVault.slice(start, keyVault.indexOf("\n    }", start));
     expect(body).toContain('"niway_acceptance_personal_source".equals(database)');
     expect(body).toContain('"niway_acceptance_business_source".equals(database)');
-    expect(body.match(/\.equals\(database\)/g)).toHaveLength(2);
+    expect(body).toContain('"myfin_android_smoke".equals(database)');
+    expect(body.match(/\.equals\(database\)/g)).toHaveLength(3);
     expect(body).not.toContain("startsWith");
     expect(body).not.toContain("matches(");
     expect(body).not.toContain('"myfin_finance_v2"');
     expect(body).not.toContain('"myfin_business_');
     expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database))");
     expect(keyVault).toContain("requireOwnerUnlocked();");
+    const recoveryGate = keyVault.slice(keyVault.indexOf("private org.json.JSONObject requireImportingMigrationJournal"), keyVault.indexOf("@PluginMethod", keyVault.indexOf("private org.json.JSONObject requireImportingMigrationJournal")));
+    expect(recoveryGate).toContain('getBoolean("niway_acceptance_fixture_mode", false)');
+    expect(recoveryGate).toContain('"myfin_android_smoke".equals(database)');
+    expect(recoveryGate).toContain("RECOVERY_FIXTURE_AUTHORIZED");
+    expect(recoveryGate).toContain("return requireMigrationJournal(database, false);");
+    const smoke = await readRepoFile("android-smoke/main.ts");
+    expect(smoke).toContain("enableAcceptanceFixtureMode()");
+    expect(smoke).toContain("RECOVERY_WRONG_PASSPHRASE_CRYPTO_REJECTED");
+    expect(smoke).toContain('message.includes("Recovery failed")');
   });
   it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
     const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");

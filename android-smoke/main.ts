@@ -68,6 +68,10 @@ async function run(): Promise<void> {
   }
   if (!(await ownerVault.isUnlocked())) fail("Synthetic smoke owner session was not established.");
   report("MYFIN_ANDROID_SMOKE:OWNER_UNLOCK_PASS");
+  // Explicitly opt into the native fixture allowlist. Native code restricts
+  // this to debuggable builds and three exact synthetic database identifiers.
+  await new AndroidKeystoreSecretProvider().enableAcceptanceFixtureMode();
+  report("MYFIN_ANDROID_SMOKE:FIXTURE_MODE_ENABLED");
   checkpoint("WEBVIEW_CAPACITOR_READY");
   await smokeMarker.emit({ message: "NATIVE_PLUGIN_BRIDGE_READY" });
   const sqlite = CapacitorSQLite as unknown as SqliteBackupPort & {
@@ -247,8 +251,13 @@ async function run(): Promise<void> {
   let wrongPassphraseRejected = false;
   try {
     await keyVault.restoreRecoveryEnvelope(recoveryEnvelope, "incorrect-recovery-passphrase", dbName);
-  } catch { wrongPassphraseRejected = true; }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    wrongPassphraseRejected = message.includes("Recovery failed");
+    if (!wrongPassphraseRejected) fail("Wrong-passphrase probe failed for a non-cryptographic reason: " + message);
+  }
   if (!wrongPassphraseRejected) fail("Recovery envelope accepted an incorrect passphrase.");
+  checkpoint("RECOVERY_WRONG_PASSPHRASE_CRYPTO_REJECTED");
   checkpoint("RECOVERY_RESTORE_BEGIN");
   await keyVault.restoreRecoveryEnvelope(recoveryEnvelope, recoveryPassphrase, dbName);
   checkpoint("RECOVERY_RESTORE_COMPLETE");

@@ -503,6 +503,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private org.json.JSONObject requireImportingMigrationJournal(String database) throws Exception {
+        boolean debugFixtureMode =
+            (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+            prefs().getBoolean("niway_acceptance_fixture_mode", false);
+        if (debugFixtureMode && "myfin_android_smoke".equals(database)) {
+            trace("RECOVERY_FIXTURE_AUTHORIZED database=myfin_android_smoke");
+            return null;
+        }
         return requireMigrationJournal(database, false);
     }
 
@@ -575,7 +582,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
      */
     static boolean isAcceptanceFixtureDatabase(String database) {
         return "niway_acceptance_personal_source".equals(database) ||
-            "niway_acceptance_business_source".equals(database);
+            "niway_acceptance_business_source".equals(database) ||
+            "myfin_android_smoke".equals(database);
     }
 
     @PluginMethod

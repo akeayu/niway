@@ -377,7 +377,7 @@ export class CapacitorLedgerRepository implements LedgerRepository {
             if (row.command_id !== command.commandId || row.aggregate_id !== command.aggregateId || row.aggregate_version !== command.aggregateVersion || row.command_type !== command.commandType || row.payload_json !== payload) throw new Error("Outbox idempotency key reused with a different command payload.");
             return "duplicate" as const;
           }
-          await connection.run("INSERT INTO sync_outbox(command_id,idempotency_key,aggregate_id,aggregate_version,command_type,payload_json,created_at,status,attempts) VALUES(?,?,?,?,?,?,?,'pending',0)", [command.commandId, command.idempotencyKey, command.aggregateId, command.aggregateVersion, command.commandType, payload, command.createdAt]);
+          await connection.run("INSERT INTO sync_outbox(command_id,idempotency_key,aggregate_id,aggregate_version,command_type,payload_json,created_at,status,attempts) VALUES(?,?,?,?,?,?,?,?,?)", [command.commandId, command.idempotencyKey, command.aggregateId, command.aggregateVersion, command.commandType, payload, command.createdAt, command.status, command.attempts]);
           return "inserted" as const;
         },
         insertPostedEntry: async entry => {

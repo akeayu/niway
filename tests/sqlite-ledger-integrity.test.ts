@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { postJournalEntry } from "../src/ledger/posting-service.js";
+import { postJournalEntry, type AtomicPostingEffects } from "../src/ledger/posting-service.js";
 import { applyMigrations, SqliteLedgerRepository, type SqliteDatabase } from "../src/storage/sqlite.js";
 import type { JournalEntryInput } from "../src/ledger/ledger.js";
 
@@ -9,6 +9,11 @@ const migration = {
   id: "001_finance_and_outbox.sql",
   sql: readFileSync(new URL("../migrations/001_finance_and_outbox.sql", import.meta.url), "utf8"),
 };
+const accountingMigrations = [
+  migration,
+  { id: "003_finance_command_receipts.sql", sql: readFileSync(new URL("../migrations/003_finance_command_receipts.sql", import.meta.url), "utf8") },
+  { id: "008_accounting_audit_events.sql", sql: readFileSync(new URL("../migrations/008_accounting_audit_events.sql", import.meta.url), "utf8") },
+];
 
 describe("real SQLite ledger integrity", () => {
   let db: DatabaseSync;
@@ -16,7 +21,7 @@ describe("real SQLite ledger integrity", () => {
 
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    applyMigrations(db as unknown as SqliteDatabase, [migration]);
+    applyMigrations(db as unknown as SqliteDatabase, accountingMigrations);
     db.prepare("INSERT INTO entities(id, display_name, base_currency, created_at) VALUES(?,?,?,?)")
       .run("personal", "Synthetic personal entity", "ETB", "2026-12-10T00:00:00Z");
     db.prepare("INSERT INTO entities(id, display_name, base_currency, created_at) VALUES(?,?,?,?)")
@@ -46,7 +51,12 @@ describe("real SQLite ledger integrity", () => {
     ...overrides,
   });
 
-  const post = (value = entry()) => postJournalEntry(value, repository, () => "2026-12-10T08:01:00Z");
+  const post = (value = entry(), effects?: AtomicPostingEffects) => postJournalEntry(value, repository, () => "2026-12-10T08:01:00Z", effects);
+  const effects = (journalId = "journal-1"): AtomicPostingEffects => ({
+    commandReceipt: { commandId: "command-1", entityId: "personal", idempotencyKey: "once-1", commandType: "transaction.record", payloadJson: JSON.stringify({ journalId }), payloadHash: "a".repeat(64), journalEntryId: journalId, createdAt: "2026-12-10T08:00:00Z", updatedAt: "2026-12-10T08:01:00Z" },
+    auditEvent: { eventId: "audit-1", entityId: "personal", aggregateId: journalId, eventType: "journal.posted", actorId: "owner-1", occurredAt: "2026-12-10T08:01:00Z", metadataJson: JSON.stringify({ source: "test" }) },
+    outboxCommand: { commandId: "outbox-1", idempotencyKey: "outbox-once-1", aggregateId: journalId, aggregateVersion: 1, commandType: "journal.post", payload: { journalId }, createdAt: "2026-12-10T08:01:00Z", status: "pending", attempts: 0 }
+  });
   const count = (table: "journal_entries" | "journal_lines") =>
     (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
@@ -185,6 +195,27 @@ describe("real SQLite ledger integrity", () => {
     expect(count("journal_lines")).toBe(0);
     expect(db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE idempotency_key='once-1'")
       .get()).toMatchObject({ n: 0 });
+  });
+
+ 
+  it("commits journal, finance receipt, audit event and outbox command in one real SQLite transaction", async () => {
+    const result = await post(entry(), effects());
+    expect(result.status).toBe("posted");
+    expect(count("journal_entries")).toBe(1);
+    expect(count("journal_lines")).toBe(2);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM finance_commands").get() as {n:number}).n).toBe(1);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM accounting_audit_events").get() as {n:number}).n).toBe(1);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM sync_outbox").get() as {n:number}).n).toBe(1);
+  });
+
+  it("rolls back journal, receipt, audit and outbox together when outbox insertion fails", async () => {
+    db.exec("CREATE TRIGGER fail_accounting_outbox BEFORE INSERT ON sync_outbox BEGIN SELECT RAISE(ABORT, 'injected outbox failure'); END;");
+    await expect(post(entry(), effects())).rejects.toThrow(/injected outbox failure/i);
+    expect(count("journal_entries")).toBe(0);
+    expect(count("journal_lines")).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM finance_commands").get() as {n:number}).n).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM accounting_audit_events").get() as {n:number}).n).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM sync_outbox").get() as {n:number}).n).toBe(0);
   });
 
   it("serializes concurrent identical posting requests into one posted journal and one duplicate", async () => {

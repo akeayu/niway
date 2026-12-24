@@ -40,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -262,20 +262,28 @@ describe("durable finance accounts and transactions",()=>{
     expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='posted'").get()).toMatchObject({count:1});
   });
 
-  it("recovers a durable pending command after interruption between journal commit and receipt commit",async()=>{
+  it("rolls back journal, receipt, audit and outbox together when the receipt update is interrupted",async()=>{
     const cash=await cashAccount();
     const input=transactionInput({accountId:cash});
     native.exec(`CREATE TRIGGER interrupt_command_receipt BEFORE UPDATE OF status ON finance_commands
       WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'simulate process interruption'); END`);
     await expect(service.recordTransaction(input)).rejects.toThrow(/simulate process interruption/i);
     expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"pending"});
-    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_audit_events").get()).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM sync_outbox").get()).toMatchObject({count:0});
     native.exec("DROP TRIGGER interrupt_command_receipt");
     const restarted=new FinanceService(new AsyncNodeSqlite(native));
     const recovery=await restarted.recoverPendingTransactions();
     expect(recovery).toEqual({processed:1,failed:0});
     expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted"});
     expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_audit_events").get()).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM sync_outbox").get()).toMatchObject({count:1});
+    await restarted.recordTransaction(input);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_audit_events").get()).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM sync_outbox").get()).toMatchObject({count:1});
   });
 
   it("rejects a cash account from another workspace and invalid amounts",async()=>{

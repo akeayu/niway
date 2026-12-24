@@ -36,6 +36,9 @@ jobs:
       - name: Run type and unit tests
         run: npm run check
       - name: Build Android smoke application
+        env:
+          VITE_MYFIN_ANDROID_SMOKE_ACCEPTANCE: "1"
+          VITE_MYFIN_ANDROID_SMOKE_OWNER_CREDENTIAL: "MYFIN-CI-owner-passphrase-2026"
         run: npm run build:android-smoke
       - name: Generate Capacitor Android project
         run: npx cap add android

@@ -48,6 +48,26 @@ async function run(): Promise<void> {
   const { MyfinEncryptedBackupService } = await import("../src/security/encrypted-backup.js");
   checkpoint("RUN_ENTERED");
   if (Capacitor.getPlatform() !== "android") fail("Expected native Android platform.");
+  const smokeAcceptanceEnabled = import.meta.env.VITE_MYFIN_ANDROID_SMOKE_ACCEPTANCE === "1";
+  const smokeOwnerCredential = import.meta.env.VITE_MYFIN_ANDROID_SMOKE_OWNER_CREDENTIAL;
+  if (!smokeAcceptanceEnabled || typeof smokeOwnerCredential !== "string" || smokeOwnerCredential.length < 16) {
+    fail("CI-only Android smoke owner enrollment configuration is missing.");
+  }
+  const { AndroidLocalOwnerVault } = await import("../src/security/android-owner-vault.js");
+  const ownerVault = new AndroidLocalOwnerVault();
+  if (!(await ownerVault.isUnlocked())) {
+    if (await ownerVault.hasOwner()) {
+      await ownerVault.unlock({ ownerId: "", unlockCredential: smokeOwnerCredential });
+    } else {
+      await ownerVault.enroll({
+        displayName: "MYFIN Android Smoke",
+        locale: "en",
+        unlockCredential: smokeOwnerCredential
+      });
+    }
+  }
+  if (!(await ownerVault.isUnlocked())) fail("Synthetic smoke owner session was not established.");
+  report("MYFIN_ANDROID_SMOKE:OWNER_UNLOCK_PASS");
   checkpoint("WEBVIEW_CAPACITOR_READY");
   await smokeMarker.emit({ message: "NATIVE_PLUGIN_BRIDGE_READY" });
   const sqlite = CapacitorSQLite as unknown as SqliteBackupPort & {

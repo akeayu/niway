@@ -77,6 +77,22 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(keyVault).toContain("Math.min(sanitized.length(), 180)");
   });
 
+  it("establishes an owner session in the CI-only Android smoke harness before database-key access", async () => {
+    const smoke = await readRepoFile("android-smoke/main.ts");
+    const workflow = await readRepoFile(".github/workflows/android-sqlcipher.yml");
+    expect(smoke).toContain('VITE_MYFIN_ANDROID_SMOKE_ACCEPTANCE === "1"');
+    expect(smoke).toContain('VITE_MYFIN_ANDROID_SMOKE_OWNER_CREDENTIAL');
+    expect(smoke).toContain("new AndroidLocalOwnerVault()");
+    expect(smoke).toContain("await ownerVault.enroll({");
+    expect(smoke).toContain("await ownerVault.unlock({ ownerId: \"\", unlockCredential: smokeOwnerCredential })");
+    expect(smoke).toContain('MYFIN_ANDROID_SMOKE:OWNER_UNLOCK_PASS');
+    expect(workflow).toContain('VITE_MYFIN_ANDROID_SMOKE_ACCEPTANCE: "1"');
+    expect(workflow).toContain('VITE_MYFIN_ANDROID_SMOKE_OWNER_CREDENTIAL: "MYFIN-CI-owner-passphrase-2026"');
+    const productionApp = await readRepoFile("app/main.ts");
+    expect(productionApp).not.toContain("VITE_MYFIN_ANDROID_SMOKE_OWNER_CREDENTIAL");
+    expect(productionApp).not.toContain("MYFIN Android Smoke");
+  });
+
   it("uses only dedicated non-sensitive native markers for full-app and smoke acceptance", async () => {
     const app = await readRepoFile("app/main.ts");
     const smoke = await readRepoFile("android-smoke/main.ts");

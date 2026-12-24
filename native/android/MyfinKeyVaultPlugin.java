@@ -24,6 +24,7 @@ import android.content.Intent;
 import android.net.Uri;
 import androidx.activity.result.ActivityResult;
 import net.zetetic.database.sqlcipher.SQLiteDatabase;
+import net.zetetic.database.sqlcipher.SQLiteNotADatabaseException;
 
 @CapacitorPlugin(name = "MyfinKeyVault")
 public class MyfinKeyVaultPlugin extends Plugin {
@@ -793,27 +794,54 @@ public class MyfinKeyVaultPlugin extends Plugin {
      * Verify one named SQLCipher file with the supplied key. This deliberately
      * opens only databaseFile(database); it never enumerates plugin databases.
      */
-    private boolean verifyDatabaseFileWithSecret(String databaseName, String secret) {
+    private boolean verifyDatabaseFileWithSecret(String databaseName, String secret) throws Exception {
         SQLiteDatabase opened = null;
+        Exception verificationFailure = null;
         try {
             java.io.File file = databaseFile(databaseName);
-            if (!file.isFile()) return false;
+            if (!file.isFile()) {
+                throw new java.io.FileNotFoundException("The named SQLCipher database does not exist.");
+            }
             System.loadLibrary("sqlcipher");
-            opened = SQLiteDatabase.openDatabase(
-                file.getAbsolutePath(), secret, null, SQLiteDatabase.OPEN_READONLY, null
-            );
-            if (!opened.isOpen()) return false;
+            try {
+                opened = SQLiteDatabase.openDatabase(
+                    file.getAbsolutePath(), secret, null, SQLiteDatabase.OPEN_READONLY, null
+                );
+            } catch (SQLiteNotADatabaseException rejectedKey) {
+                // SQLITE_NOTADB is the explicit SQLCipher signal for a rejected key.
+                // All other open and verification failures must reach the caller.
+                return false;
+            }
+            if (!opened.isOpen()) {
+                throw new IllegalStateException("SQLCipher returned a database that is not open.");
+            }
             opened.getVersion();
             try (android.database.Cursor cursor = opened.rawQuery("PRAGMA cipher_integrity_check", null)) {
-                if (cursor.getCount() != 0) return false;
+                if (cursor.getCount() != 0) {
+                    throw new IllegalStateException("SQLCipher cipher_integrity_check reported errors.");
+                }
             }
             try (android.database.Cursor cursor = opened.rawQuery("PRAGMA integrity_check(1)", null)) {
-                return cursor.moveToFirst() && "ok".equalsIgnoreCase(cursor.getString(0)) && !cursor.moveToNext();
+                if (!cursor.moveToFirst() || !"ok".equalsIgnoreCase(cursor.getString(0)) || cursor.moveToNext()) {
+                    throw new IllegalStateException("SQLite integrity_check did not return exactly one ok row.");
+                }
             }
+            return true;
         } catch (Exception error) {
-            return false;
+            verificationFailure = error;
+            throw error;
         } finally {
-            if (opened != null) opened.close();
+            if (opened != null) {
+                try {
+                    opened.close();
+                } catch (RuntimeException closeError) {
+                    if (verificationFailure != null) {
+                        verificationFailure.addSuppressed(closeError);
+                    } else {
+                        throw closeError;
+                    }
+                }
+            }
         }
     }
 

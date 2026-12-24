@@ -823,6 +823,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
      */
     @PluginMethod
     public synchronized void rekeyDatabaseKey(PluginCall call) {
+        trace("DATABASE_SCOPED_REKEY_CALL_BEGIN");
         SQLiteDatabase opened = null;
         byte[] requestedOld = null, requestedNew = null, active = null, pending = null;
         try {
@@ -889,7 +890,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             result.put("pendingPreserved", true);
             call.resolve(result);
         } catch (Exception error) {
-            trace("DATABASE_SCOPED_REKEY_ERROR type=" + error.getClass().getSimpleName());
+            trace("DATABASE_SCOPED_REKEY_ERROR type=" + error.getClass().getSimpleName() + " message=" + safeDiagnosticMessage(error));
             call.reject("Unable to rekey the named MYFIN SQLCipher database.", error);
         } finally {
             if (opened != null) opened.close();

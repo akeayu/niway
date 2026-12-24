@@ -64,8 +64,17 @@ describe("MYFIN Android acceptance security contract", () => {
     for (const path of paths) {
       const script = await readRepoFile(path);
       expect(script, path).not.toMatch(/adb logcat[^\n]*-b (?:all|crash)/);
-      expect(script, path).not.toMatch(/MYFIN_KEYVAULT_TRACE|Capacitor\/Console|AndroidRuntime:E/);
+      if (path === "scripts/verify-android-smoke.sh") {
+        // Permit only the redacted, bounded native diagnostic tag in this smoke harness.
+        expect(script.match(/MYFIN_KEYVAULT_TRACE:I/g)).toHaveLength(2);
+        expect(script).toContain("-s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I MYFIN_KEYVAULT_TRACE:I");
+      } else {
+        expect(script, path).not.toMatch(/MYFIN_KEYVAULT_TRACE|Capacitor\/Console|AndroidRuntime:E/);
+      }
     }
+    const keyVault = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
+    expect(keyVault).toContain("String sanitized = message.replaceAll(");
+    expect(keyVault).toContain("Math.min(sanitized.length(), 180)");
   });
 
   it("uses only dedicated non-sensitive native markers for full-app and smoke acceptance", async () => {

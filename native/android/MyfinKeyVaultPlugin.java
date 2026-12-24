@@ -93,9 +93,10 @@ public class MyfinKeyVaultPlugin extends Plugin {
     private String safeDiagnosticMessage(Exception error) {
         String message = error.getMessage();
         if (message == null) return "NO_MESSAGE";
-        return message.replaceAll("[A-Za-z0-9+/]{32,}={0,2}", "[REDACTED]")
+        String sanitized = message.replaceAll("[A-Za-z0-9+/]{32,}={0,2}", "[REDACTED]")
             .replaceAll("(?i)(password|passphrase|secret|token)\\s*[:=]\\s*[^ ,;]+", "$1=[REDACTED]")
-            .replaceAll("[\\r\\n\\t]", " ").substring(0, Math.min(message.length(), 180));
+            .replaceAll("[\\r\\n\\t]", " ");
+        return sanitized.substring(0, Math.min(sanitized.length(), 180));
     }
 
     private SecretKey wrappingKey(boolean createIfMissing) throws Exception {

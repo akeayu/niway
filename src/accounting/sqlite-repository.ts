@@ -41,6 +41,10 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       const r=await db.get<any>("SELECT legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by FROM accounting_legacy_entity_book_mappings WHERE legacy_entity_id=?",[id]);
       return r?{legacyEntityId:r.legacy_entity_id,scope:{workspaceId:r.workspace_id,legalEntityId:r.legal_entity_id,...(r.branch_id?{branchId:r.branch_id}:{}),accountingBookId:r.accounting_book_id},mappingVersion:r.mapping_version,verifiedAt:r.verified_at,verifiedBy:r.verified_by}:null;
     },
+    async findLegacyEntityBaseCurrency(id) {
+      const r=await db.get<{base_currency:string}>("SELECT base_currency FROM entities WHERE id=?",[id]);
+      return r?.base_currency as any ?? null;
+    },
     async insertLegacyEntityBookMapping(m) {
       validateLegacyEntityBookMapping(m);
       const values=[m.legacyEntityId,...scopeValues(m.scope),m.mappingVersion,m.verifiedAt,m.verifiedBy];
@@ -56,6 +60,10 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
     },
     async findCurrencyPolicy(currency,version) {
       const r=await db.get<any>("SELECT currency,version,scale,rounding_mode,effective_from,effective_to FROM accounting_currency_policies WHERE currency=? AND version=?",[currency,version]);
+      return r?mapPolicy(r):null;
+    },
+    async findEffectiveCurrencyPolicy(currency,date) {
+      const r=await db.get<any>("SELECT currency,version,scale,rounding_mode,effective_from,effective_to FROM accounting_currency_policies WHERE currency=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC,version DESC LIMIT 1",[currency,date,date]);
       return r?mapPolicy(r):null;
     },
     async insertCurrencyPolicy(p) {
@@ -144,6 +152,34 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       const r=await db.get<any>("SELECT event_id,aggregate_id,aggregate_version,event_type,occurred_at,payload_json FROM accounting_outbox_events WHERE idempotency_key=?",[e.idempotencyKey]);
       if(!r||r.event_id!==e.eventId||r.aggregate_id!==e.aggregateId||r.aggregate_version!==e.aggregateVersion||r.event_type!==e.eventType||r.occurred_at!==e.occurredAt||r.payload_json!==payload)return conflict("Accounting outbox event");
       return "duplicate";
+    },
+    async persistLegacyFinancePosting(p) {
+      const j=p.journal, c=p.command;
+      if(j.entityId!==p.legacyEntityId||c.entityId!==p.legacyEntityId||j.id!==c.journalEntryId||j.idempotencyKey!==c.idempotencyKey)
+        throw new Error("Legacy finance posting identity does not match its command.");
+      const existing=await db.get<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,status,posted_at,content_hash FROM journal_entries WHERE entity_id=? AND idempotency_key=?",[j.entityId,j.idempotencyKey]);
+      if(existing){
+        if(existing.id!==j.id||existing.entity_id!==j.entityId||existing.idempotency_key!==j.idempotencyKey||existing.effective_date!==j.effectiveDate||existing.recorded_at!==j.recordedAt||existing.calendar_system!==j.calendarSystem||existing.calendar_algorithm_version!==j.calendarAlgorithmVersion||existing.source_reference!==j.sourceReference||existing.status!=="posted"||existing.posted_at!==j.postedAt||existing.content_hash!==j.contentHash)
+          conflict("Legacy posted journal");
+        const lines=await db.all<any>("SELECT account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
+        const expected=[...j.lines].map((line,index)=>({id:j.id+":"+index,account_id:line.accountId,currency:line.currency,debit_minor:line.debitMinor,credit_minor:line.creditMinor,memo:line.memo??null}));
+        const actual=await db.all<any>("SELECT id,account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
+        if(!same(actual,expected))conflict("Legacy journal lines");
+      } else {
+        const byId=await db.get<any>("SELECT id FROM journal_entries WHERE id=?",[j.id]);
+        if(byId)conflict("Legacy journal ID");
+        await db.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?, ?,NULL,'draft',NULL,NULL)",[j.id,j.entityId,j.idempotencyKey,j.effectiveDate,j.recordedAt,j.calendarSystem,j.calendarAlgorithmVersion,j.sourceReference]);
+        for(const [index,line] of j.lines.entries()){
+          await db.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",[j.id+":"+index,j.id,j.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo??null]);
+        }
+        const updated=await db.run("UPDATE journal_entries SET status='posted',posted_at=?,content_hash=? WHERE id=? AND status='draft'",[j.postedAt,j.contentHash,j.id]);
+        if(updated!==1)throw new Error("Legacy finance journal did not commit exactly one entry.");
+      }
+      const updated=await db.run("UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND entity_id=? AND idempotency_key=? AND payload_hash=? AND status='pending'",[c.journalEntryId,c.updatedAt,c.commandId,c.entityId,c.idempotencyKey,c.payloadHash]);
+      if(updated===1)return;
+      const row=await db.get<any>("SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?",[c.commandId]);
+      if(!row||row.status!=="posted"||row.journal_entry_id!==c.journalEntryId||row.entity_id!==c.entityId||row.idempotency_key!==c.idempotencyKey||row.payload_hash!==c.payloadHash)
+        throw new Error("Legacy finance command receipt conflicts with the atomic posting.");
     }
   };
 }

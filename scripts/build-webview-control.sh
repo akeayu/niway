@@ -112,6 +112,25 @@ JAVA
 
 cp android-smoke/webview-control.html "$PROJECT/app/src/main/assets/webview-control.html"
 chmod +x android/gradlew
-./android/gradlew -p "$PROJECT" --no-daemon :app:assembleDebug
+# Maven Central can temporarily rate-limit hosted runners. Retry only
+# dependency-resolution HTTP 429 failures; surface all other Gradle failures.
+GRADLE_LOG="$PROJECT/gradle-build.log"
+MAX_ATTEMPTS=3
+attempt=1
+while true; do
+  if ./android/gradlew -p "$PROJECT" --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$GRADLE_LOG"; then
+    break
+  else
+    status=${PIPESTATUS[0]}
+  fi
+  if ! grep -qE 'status code 429: Too Many Requests|Received status code 429' "$GRADLE_LOG" || [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+    echo "Standalone WebView Gradle build failed (attempt $attempt/$MAX_ATTEMPTS)." >&2
+    exit "$status"
+  fi
+  delay=$((attempt * 20))
+  echo "Maven Central returned HTTP 429; retrying Gradle build in ${delay}s (attempt $((attempt + 1))/$MAX_ATTEMPTS)." >&2
+  sleep "$delay"
+  attempt=$((attempt + 1))
+done
 test -s "$PROJECT/app/build/outputs/apk/debug/app-debug.apk"
 sha256sum "$PROJECT/app/build/outputs/apk/debug/app-debug.apk"

@@ -431,6 +431,46 @@ export class FinanceService {
             if(!rows.length)throw new Error("Account is missing or outside this workspace.");
           }
         },
+        persistFinanceCommandReceipt: async receipt => {
+          const updated = await connection.run("UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND entity_id=? AND idempotency_key=? AND payload_hash=? AND status='pending'",
+            [receipt.journalEntryId, receipt.updatedAt, receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.payloadHash]);
+          if (updated.changes === 1) return;
+          const existing = await connection.query<{status:string;journal_entry_id:string|null;entity_id:string;idempotency_key:string;payload_hash:string}>(
+            "SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?", [receipt.commandId]);
+          if (existing[0]) {
+            const row = existing[0];
+            if (row.status === "posted" && row.journal_entry_id === receipt.journalEntryId && row.entity_id === receipt.entityId && row.idempotency_key === receipt.idempotencyKey && row.payload_hash === receipt.payloadHash) return;
+            throw new Error("Finance command receipt conflicts with the atomic journal posting.");
+          }
+          await connection.run("INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at) VALUES(?,?,?,?,?,?,'posted',?,?,?)",
+            [receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.commandType, receipt.payloadJson, receipt.payloadHash, receipt.journalEntryId, receipt.createdAt, receipt.updatedAt]);
+        },
+        appendAccountingAuditEvent: async event => {
+          const inserted = await connection.run("INSERT OR IGNORE INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",
+            [event.eventId, event.entityId, event.aggregateId, event.eventType, event.actorId, event.occurredAt, event.metadataJson]);
+          if (inserted.changes === 1) return;
+          const existing = await connection.query<{entity_id:string;aggregate_id:string;event_type:string;actor_id:string;occurred_at:string;metadata_json:string}>(
+            "SELECT entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json FROM accounting_audit_events WHERE event_id=?", [event.eventId]);
+          const row = existing[0];
+          if (!row || row.entity_id !== event.entityId || row.aggregate_id !== event.aggregateId || row.event_type !== event.eventType || row.actor_id !== event.actorId || row.occurred_at !== event.occurredAt || row.metadata_json !== event.metadataJson) {
+            throw new Error("Accounting audit event ID reused with different event content.");
+          }
+        },
+        enqueueOutboxCommand: async command => {
+          const payload = JSON.stringify(command.payload);
+          const existing = await connection.query<{command_id:string;aggregate_id:string;aggregate_version:number;command_type:string;payload_json:string}>(
+            "SELECT command_id,aggregate_id,aggregate_version,command_type,payload_json FROM sync_outbox WHERE idempotency_key=?", [command.idempotencyKey]);
+          if (existing[0]) {
+            const row = existing[0];
+            if (row.command_id !== command.commandId || row.aggregate_id !== command.aggregateId || row.aggregate_version !== command.aggregateVersion || row.command_type !== command.commandType || row.payload_json !== payload) {
+              throw new Error("Outbox idempotency key reused with a different command payload.");
+            }
+            return "duplicate" as const;
+          }
+          await connection.run("INSERT INTO sync_outbox(command_id,idempotency_key,aggregate_id,aggregate_version,command_type,payload_json,created_at,status,attempts) VALUES(?,?,?,?,?,?,?,?,?)",
+            [command.commandId, command.idempotencyKey, command.aggregateId, command.aggregateVersion, command.commandType, payload, command.createdAt, command.status, command.attempts]);
+          return "inserted" as const;
+        },
         insertPostedEntry: async posted => {
           await connection.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",
             [posted.id,posted.entityId,posted.idempotencyKey,posted.effectiveDate,posted.recordedAt,posted.calendarSystem,posted.calendarAlgorithmVersion,posted.sourceReference,posted.reversesEntryId??null]);
@@ -500,20 +540,23 @@ export class FinanceService {
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ]
     };
-    const result = await postJournalEntry(entry,this.ledgerRepository());
-
-    await this.db.transaction(async connection => {
-      const updated = await connection.run(
-        "UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND status='pending'",
-        [result.entry.id, NOW(), command.command_id]
-      );
-      if (updated.changes !== 1) {
-        const rows = await connection.query<{ status: string; journal_entry_id: string | null }>(
-          "SELECT status,journal_entry_id FROM finance_commands WHERE command_id=?", [command.command_id]
-        );
-        if (rows[0]?.status !== "posted" || rows[0]?.journal_entry_id !== result.entry.id) {
-          throw new Error("Durable transaction command receipt did not commit.");
-        }
+    const postedAt = NOW();
+    const result = await postJournalEntry(entry, this.ledgerRepository(), () => postedAt, {
+      commandReceipt: {
+        commandId: command.command_id, entityId: command.entity_id, idempotencyKey: command.idempotency_key,
+        commandType: "transaction.record", payloadJson: command.payload_json, payloadHash: command.payload_hash,
+        journalEntryId: entry.id, createdAt: payload.recordedAt, updatedAt: postedAt
+      },
+      auditEvent: {
+        eventId: "audit_" + command.command_id, entityId: command.entity_id, aggregateId: entry.id,
+        eventType: "journal.posted", actorId: "system:local-finance-service", occurredAt: postedAt,
+        metadataJson: JSON.stringify({ commandId: command.command_id, idempotencyKey: command.idempotency_key, payloadHash: command.payload_hash, sourceReference: entry.sourceReference })
+      },
+      outboxCommand: {
+        commandId: "outbox_" + command.command_id, idempotencyKey: "ledger-post:" + command.idempotency_key,
+        aggregateId: entry.id, aggregateVersion: 1, commandType: "journal.post",
+        payload: { journalEntryId: entry.id, entityId: command.entity_id, contentHash: await sha256Hex(JSON.stringify(payload)) },
+        createdAt: postedAt, status: "pending", attempts: 0
       }
     });
     return result.entry;

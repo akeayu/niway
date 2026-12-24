@@ -180,10 +180,11 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
         if(updated!==1)throw new Error("Legacy finance journal did not commit exactly one entry.");
       }
       const updated=await db.run("UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND entity_id=? AND idempotency_key=? AND payload_hash=? AND status='pending'",[c.journalEntryId,c.updatedAt,c.commandId,c.entityId,c.idempotencyKey,c.payloadHash]);
-      if(updated===1)return;
-      const row=await db.get<any>("SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?",[c.commandId]);
-      if(!row||row.status!=="posted"||row.journal_entry_id!==c.journalEntryId||row.entity_id!==c.entityId||row.idempotency_key!==c.idempotencyKey||row.payload_hash!==c.payloadHash)
-        throw new Error("Legacy finance command receipt conflicts with the atomic posting.");
+      if(updated!==1){
+        const row=await db.get<any>("SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?",[c.commandId]);
+        if(!row||row.status!=="posted"||row.journal_entry_id!==c.journalEntryId||row.entity_id!==c.entityId||row.idempotency_key!==c.idempotencyKey||row.payload_hash!==c.payloadHash)
+          throw new Error("Legacy finance command receipt conflicts with the atomic posting.");
+      }
 
       const auditEventId="audit_"+c.commandId;
       const auditMetadata=json({commandId:c.commandId,idempotencyKey:c.idempotencyKey,payloadHash:c.payloadHash,sourceReference:j.sourceReference});

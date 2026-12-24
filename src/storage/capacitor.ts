@@ -358,6 +358,14 @@ export class CapacitorLedgerRepository implements LedgerRepository {
             if (!found.length) throw new Error("Account is missing, inactive, wrong entity, or wrong currency: " + item.accountId);
           }
         },
+        persistFinanceCommandReceipt: async receipt => {
+          await connection.run("INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at) VALUES(?,?,?,?,?,?,'posted',?,?,?)",
+            [receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.commandType, receipt.payloadJson, receipt.payloadHash, receipt.journalEntryId, receipt.createdAt, receipt.updatedAt]);
+        },
+        appendAccountingAuditEvent: async event => {
+          await connection.run("INSERT INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",
+            [event.eventId, event.entityId, event.aggregateId, event.eventType, event.actorId, event.occurredAt, event.metadataJson]);
+        },
         enqueueOutboxCommand: async command => {
           const payload = JSON.stringify(command.payload);
           const existing = await connection.query<{ command_id: string; aggregate_id: string; aggregate_version: number; command_type: string; payload_json: string }>(

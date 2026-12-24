@@ -8,7 +8,7 @@ describe("Amharic static UI localization", () => {
       .replace(/<script[\s\S]*?<\/script>/gi, "");
     const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
     const dictionaryKeys = new Set([...app.matchAll(/"([^"]+)":\s*"/g)].map(match => match[1] ?? ""));
-    const exempt = new Set(["MYFIN","English","USD","EUR","GBP","ETB","0.00 ETB","com.myfin.app","MY","SQLCipher + Android Keystore"]);
+    const exempt = new Set(["NIWAY","NIWAY — የገንዘብ አስተዳደር","ንዋይ · Your finances. In focus.","እንኳን ወደ NIWAY በደህና መጡ","NIWAY · ንዋይ","English","USD","EUR","GBP","ETB","0.00 ETB","SQLCipher + Android Keystore"]);
     const visibleText = [...html.matchAll(/>([^<>]+)</g)]
       .map(match => match[1]?.trim() ?? "")
       .filter(value => /[A-Za-z]{2,}/.test(value) && !exempt.has(value));
@@ -47,14 +47,14 @@ describe("Amharic static UI localization", () => {
       "Your finance data stays on this device. Enter your local password to continue.",
       "Create the owner vault. Your password protects access to the encrypted local finance database.",
       "Locked · Encrypted local vault",
-      "Selected MYFIN backup file has an invalid size.",
+      "Selected NIWAY backup file has an invalid size.",
       "Enter the backup decryption key (12–128 characters).",
-      "This backup belongs to a different MYFIN workspace.",
+      "This backup belongs to a different NIWAY workspace.",
       "Encrypted personal workspace restored and verified.",
       "Use a backup key between 12 and 128 characters.",
       "The backup keys do not match.",
       "Creating authenticated encrypted backup…",
-      "Encrypted MYFIN backup exported.",
+      "Encrypted NIWAY backup exported.",
       "Encrypted backup export failed.",
       "INTELLIGENCE",
       "BEYOND",

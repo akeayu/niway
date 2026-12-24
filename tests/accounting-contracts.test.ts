@@ -58,7 +58,7 @@ describe("shared accounting command contract", () => {
     const lines = [...value.lines];
     lines[0] = { ...lines[0]!, transactionDebit: amount("125.00") };
     expect(() => validateAccountingJournalCommand({ ...value, lines })).toThrow(/unsigned integer minor units/i);
-    lines[0] = { ...lines[0]!, transactionDebit: amount("12500", "ETB", 7) };
+    lines[0] = { ...lines[0]!, transactionDebit: amount("12500", "ETB", 7), transactionCredit: amount("0", "ETB", 7) };
     expect(() => validateAccountingJournalCommand({ ...value, lines })).toThrow(/invalid currency scale/i);
   });
 

@@ -174,6 +174,7 @@ function displayDate(iso:string,calendar:CalendarSystem=state.calendarSystem) {
 function applyLanguage(language: "am"|"en") {
   document.documentElement.lang=language==="am"?"am":"en";
   const translations: Record<string,string> = {
+    "Application":"መተግበሪያ",
     "Save CSV":"CSV ያስቀምጡ",
     "Save Excel (.xlsx)":"Excel (.xlsx) ያስቀምጡ",
     "Save PDF":"PDF ያስቀምጡ","Print report":"ሪፖርቱን ያትሙ",

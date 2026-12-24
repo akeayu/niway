@@ -27,7 +27,7 @@ describe("Android owner-vault lifecycle policy", () => {
     expect(app).toContain('"Language":"ቋንቋ"');
     expect(app).toContain('document.querySelectorAll<HTMLElement>("[placeholder],[title],[aria-label],[alt]")');
     expect(app).toContain('$("authTitle").textContent = localize(');
-    expect(app).toContain('"Create your MYFIN account":"የMYFIN መለያዎን ይፍጠሩ"');
+    expect(app).toContain('"Create your NIWAY account":"የንዋይ መለያዎን ይፍጠሩ"');
     expect(html).toContain('id="setPinForm"');
     expect(html).toContain('id="biometricSettingsButton"');
   });

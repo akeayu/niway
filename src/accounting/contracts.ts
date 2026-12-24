@@ -124,6 +124,20 @@ export interface AccountingPostedJournal {
   readonly contentHash: string;
 }
 
+export type AccountingPostingResult =
+  | { readonly status: "posted" | "duplicate"; readonly journal: AccountingPostedJournal; readonly receipt: AccountingCommandReceipt }
+  | { readonly status: "pending_approval"; readonly receipt: AccountingCommandReceipt };
+
+export interface AccountingApprovalPolicy {
+  readonly policyId: string;
+  readonly version: string;
+  readonly requireMakerChecker: boolean;
+  readonly minimumApprovals: number;
+  readonly allowSelfApproval: boolean;
+  readonly effectiveFrom: string;
+  readonly effectiveTo?: string;
+}
+
 export interface AccountingAuditEvent {
   readonly eventId: string;
   readonly scope: AccountingScope;

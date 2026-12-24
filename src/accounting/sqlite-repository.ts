@@ -17,7 +17,8 @@ interface Executor {
   all<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<readonly T[]>;
 }
 const json = (value: unknown) => JSON.stringify(value);
-const same = (a: unknown, b: unknown) => json(a) === json(b);
+const canonical = (value: any): any => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])) : value;
+const same = (a: unknown, b: unknown) => json(canonical(a)) === json(canonical(b));
 function scopeValues(scope: AccountingScope): SqlValue[] {
   return [scope.workspaceId, scope.legalEntityId, scope.branchId ?? null, scope.accountingBookId];
 }
@@ -190,6 +191,21 @@ export type AccountingPostingGuardResult =
 export async function evaluateAccountingPostingGuards(
   unit: AccountingUnitOfWork, command: AccountingJournalCommand
 ): Promise<AccountingPostingGuardResult> {
+  const currencies=new Map<string,string>();
+  for(const line of command.lines){
+    for(const amount of [line.transactionDebit,line.functionalDebit]){
+      const policy=await unit.findCurrencyPolicy(amount.currency,amount.currencyPolicyVersion);
+      if(!policy||policy.scale!==amount.scale)throw new Error("Journal references a missing or mismatched currency precision policy.");
+      currencies.set(amount.currency,amount.currencyPolicyVersion);
+    }
+    if(line.exchangeRateId){
+      const snapshot=await unit.findExchangeRateSnapshot(line.exchangeRateId);
+      if(!snapshot||snapshot.baseCurrency!==line.transactionDebit.currency||snapshot.quoteCurrency!==line.functionalDebit.currency)
+        throw new Error("Journal references a missing or mismatched exchange-rate snapshot.");
+    }else if(line.transactionDebit.currency!==line.functionalDebit.currency){
+      throw new Error("Foreign-currency journal line requires a persisted exchange-rate snapshot.");
+    }
+  }
   const period=await unit.findFiscalPeriod(command.scope,command.effectiveDate);
   if(!period)throw new Error("No fiscal period covers the journal effective date; posting is blocked.");
   if(period.status!=="open")throw new Error("Fiscal period is "+period.status+"; posting is blocked.");

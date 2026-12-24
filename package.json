@@ -5,7 +5,7 @@
   "type": "module",
   "description": "NIWAY — Ethiopian-first, offline-first personal finance application",
   "scripts": {
-    "postinstall": "node scripts/patch-capacitor-sqlite-export.mjs",
+    "postinstall": "node scripts/patch-capacitor-sqlite-export.mjs && node scripts/patch-capacitor-sqlite-per-database.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test",

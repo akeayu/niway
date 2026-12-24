@@ -23,19 +23,20 @@ function sourceHarness(): MigrationSourcePort {
 }
 function targetHarness() {
  const restored=new Set<string>();
+ const databaseKeys=new Map<string,string>();
  let staging: {bundleId:string;status:"IMPORTING"|"PROMOTED"|"ROLLED_BACK"|"SKIPPED";databases:readonly string[];verified:readonly string[]} | null=null;
  const target:MigrationTargetPort={
   hasDatabase:vi.fn(async name=>restored.has(name)),
   getStagingState:vi.fn(async()=>staging),
   beginStaging:vi.fn(async(bundleId,databases)=>{staging={bundleId,status:"IMPORTING",databases:[...databases],verified:[]}}),
   markDatabaseVerified:vi.fn(async(bundleId,database)=>{if(!staging||staging.bundleId!==bundleId)throw new Error("missing stage");staging={...staging,verified:[...new Set([...staging.verified,database])]}}),
-  restoreRecoveryEnvelope:vi.fn(async()=>undefined),
-  importEncryptedDatabase:vi.fn(async name=>{restored.add(name)}),
-  verifyDatabase:vi.fn(async name=>{const expected=inventory.find(x=>x.database===name)!;return {cipherIntegrityErrorRows:0,sqliteIntegrityResult:"ok",schemaVersion:expected.schemaVersion,migrations:expected.migrations,tableCounts:expected.tableCounts}}),
+  restoreRecoveryEnvelope:vi.fn(async(database)=>{databaseKeys.set(database,"key:"+database)}),
+  importEncryptedDatabase:vi.fn(async name=>{if(databaseKeys.get(name)!=="key:"+name)throw new Error("database-scoped key mismatch: "+name);restored.add(name)}),
+  verifyDatabase:vi.fn(async name=>{if(databaseKeys.get(name)!=="key:"+name)throw new Error("independent key verification failed: "+name);const expected=inventory.find(x=>x.database===name)!;return {cipherIntegrityErrorRows:0,sqliteIntegrityResult:"ok",schemaVersion:expected.schemaVersion,migrations:expected.migrations,tableCounts:expected.tableCounts}}),
   promoteStaging:vi.fn(async(bundleId)=>{if(!staging||staging.bundleId!==bundleId||staging.verified.length!==staging.databases.length)throw new Error("incomplete");staging={...staging,status:"PROMOTED"}}),
   rollbackStaging:vi.fn(async()=>{restored.clear();if(staging)staging={...staging,status:"ROLLED_BACK"}})
  };
- return {target,restored,get staging(){return staging}};
+ return {target,restored,databaseKeys,get staging(){return staging}};
 }
 describe("NIWAY encrypted V2 migration bundle",()=>{
 
@@ -71,6 +72,25 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   expect(target.promoteStaging).toHaveBeenCalledOnce();
  });
  
+
+ it("restores sequential databases with isolated keys and rejects cross-database key reuse",async()=>{
+  const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,restored,databaseKeys}=targetHarness();
+  const result=await new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase);
+  expect(result.restoredDatabases).toHaveLength(2);
+  expect(restored.size).toBe(2);
+  expect(databaseKeys.get(inventory[0].database)).toBe("key:"+inventory[0].database);
+  expect(databaseKeys.get(inventory[1].database)).toBe("key:"+inventory[1].database);
+  expect(databaseKeys.get(inventory[0].database)).not.toBe(databaseKeys.get(inventory[1].database));
+  expect(target.verifyDatabase).toHaveBeenCalledTimes(2);
+  expect(target.promoteStaging).toHaveBeenCalledOnce();
+ });
+ it("rejects a different database's key during independent integrity verification",async()=>{
+  const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,databaseKeys}=targetHarness();
+  await new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase);
+  const personal=inventory[0].database,business=inventory[1].database;
+  databaseKeys.set(personal,databaseKeys.get(business)!);
+  await expect(target.verifyDatabase(personal)).rejects.toThrow(/independent key verification failed/);
+ });
  it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
   const serialized=await createV1Backup(),{target,restored}=targetHarness();
   const result=await new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,passphrase);

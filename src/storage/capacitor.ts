@@ -92,16 +92,11 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
       if (!(await sqlite.isInConfigEncryption()).result) throw new Error("Capacitor SQLite encryption is disabled in capacitor.config.");
       verifiedDatabaseSecret = await options.encryptionSecretProvider!.getOrCreateSecret(options.database);
       if (verifiedDatabaseSecret.length < 32) throw new Error("The Android Keystore provider returned an insufficient secret.");
-      const secretStored = (await sqlite.isSecretStored()).result;
-      if (!secretStored || !(await sqlite.checkEncryptionSecret(verifiedDatabaseSecret)).result) {
-        // Capacitor SQLite holds the active encryption secret at plugin scope.
-        // NIWAY database keys are per-database, so switch the active secret
-        // before opening each database instead of reusing another DB's key.
-        if (secretStored) await sqlite.clearEncryptionSecret();
-        await sqlite.setEncryptionSecret(verifiedDatabaseSecret);
-        if (!(await sqlite.checkEncryptionSecret(verifiedDatabaseSecret)).result)
-          throw new Error("The SQLite plugin did not activate the requested per-database encryption secret.");
-      }
+      // NIWAY_SQLCIPHER_DATABASE_SCOPED_KEYS_V1: bind the Keystore key to this
+      // native Database instance. Never mutate Capacitor SQLite's global secret.
+      await (sqlite as unknown as {
+        setDatabaseEncryptionSecret(options: { database: string; passphrase: string }): Promise<void>;
+      }).setDatabaseEncryptionSecret({ database: options.database, passphrase: verifiedDatabaseSecret });
     }
     const connection = consistent && exists
       ? await sqlite.retrieveConnection(options.database, options.readonly ?? false)

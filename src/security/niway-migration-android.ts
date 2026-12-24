@@ -40,8 +40,8 @@ type NativeSqlite = {
   isDatabase(options: { database: string }): Promise<{ result: boolean }>;
   deleteDatabase(options: { database: string }): Promise<void>;
   isSecretStored(): Promise<{ result: boolean }>;
-  setEncryptionSecret(options: { passphrase: string }): Promise<void>;
-  checkEncryptionSecret(options: { passphrase: string }): Promise<{ result: boolean }>;
+  setDatabaseEncryptionSecret(options: { database: string; passphrase: string }): Promise<void>;
+  importFromJsonWithSecret(options: { jsonstring: string; passphrase: string }): Promise<{ changes?: { changes?: number } }>;
 };
 const sqlite = CapacitorSQLite as unknown as NativeSqlite;
 const CHUNK_BYTES = 192 * 1024;
@@ -196,16 +196,10 @@ export class AndroidNiwayMigrationAdapter implements MigrationSourcePort, Migrat
   }
   async importEncryptedDatabase(database: string, expData: string): Promise<void> {
     const secret = await this.keys.getMigrationDatabaseKey(database);
-    const secretStored = (await sqlite.isSecretStored()).result;
-    if (!secretStored || !(await sqlite.checkEncryptionSecret({ passphrase: secret })).result) {
-      // The SQLite plugin keeps one active secret per WebView process. Restore
-      // may import several independently keyed databases in sequence.
-      if (secretStored) await (CapacitorSQLite as unknown as { clearEncryptionSecret(): Promise<void> }).clearEncryptionSecret();
-      await sqlite.setEncryptionSecret({ passphrase: secret });
-      if (!(await sqlite.checkEncryptionSecret({ passphrase: secret })).result)
-        throw new Error("SQLite did not activate the recovered migration key; refusing import.");
-    }
-    const result = await sqlite.importFromJson({ jsonstring: JSON.stringify({ expData }) });
+    // NIWAY_SQLCIPHER_DATABASE_SCOPED_KEYS_V1: native import decrypts expData and
+    // opens the destination using this database's explicit key, without global state.
+    await sqlite.setDatabaseEncryptionSecret({ database, passphrase: secret });
+    const result = await sqlite.importFromJsonWithSecret({ jsonstring: JSON.stringify({ expData }), passphrase: secret });
     if ((result.changes?.changes ?? 0) < 0 || !(await this.hasDatabase(database))) throw new Error("SQLite did not create the imported migration database.");
   }
   async verifyDatabase(database: string): Promise<{ cipherIntegrityErrorRows: number; sqliteIntegrityResult: string; schemaVersion: number; migrations: readonly { id: string; checksum: string }[]; tableCounts: Readonly<Record<string, number>> }> {

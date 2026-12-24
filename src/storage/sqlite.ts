@@ -114,6 +114,25 @@ export class SqliteLedgerRepository implements LedgerRepository {
           if (!found) throw new Error("Account is missing, inactive, wrong entity, or wrong currency: " + item.accountId);
         }
       },
+      persistFinanceCommandReceipt: async receipt => {
+        this.db.prepare("INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at) VALUES(?,?,?,?,?,?,'posted',?,?,?)")
+          .run(receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.commandType, receipt.payloadJson, receipt.payloadHash, receipt.journalEntryId, receipt.createdAt, receipt.updatedAt);
+      },
+      appendAccountingAuditEvent: async event => {
+        this.db.prepare("INSERT INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)")
+          .run(event.eventId, event.entityId, event.aggregateId, event.eventType, event.actorId, event.occurredAt, event.metadataJson);
+      },
+      enqueueOutboxCommand: async command => {
+        const payload = JSON.stringify(command.payload);
+        const result = this.db.prepare("INSERT OR IGNORE INTO sync_outbox(command_id,idempotency_key,aggregate_id,aggregate_version,command_type,payload_json,created_at,status,attempts) VALUES(?,?,?,?,?,?,?,?,?)")
+          .run(command.commandId, command.idempotencyKey, command.aggregateId, command.aggregateVersion, command.commandType, payload, command.createdAt, command.status, command.attempts);
+        if (changedExactlyOne(result.changes)) return "inserted" as const;
+        const existing = row<{command_id:string;aggregate_id:string;aggregate_version:number;command_type:string;payload_json:string}>(this.db.prepare("SELECT command_id,aggregate_id,aggregate_version,command_type,payload_json FROM sync_outbox WHERE idempotency_key=?").get(command.idempotencyKey));
+        if (!existing || existing.command_id !== command.commandId || existing.aggregate_id !== command.aggregateId || existing.aggregate_version !== command.aggregateVersion || existing.command_type !== command.commandType || existing.payload_json !== payload) {
+          throw new Error("Outbox idempotency key reused with a different command payload.");
+        }
+        return "duplicate" as const;
+      },
       insertPostedEntry: async entry => {
         entry.lines.forEach(line => { assertSqliteInt64(line.debitMinor, "Debit amount"); assertSqliteInt64(line.creditMinor, "Credit amount"); });
         this.db.prepare("INSERT INTO journal_entries(id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, reverses_entry_id, status, posted_at, content_hash) VALUES(?,?,?,?,?,?,?,?,?, 'draft', NULL, NULL)")

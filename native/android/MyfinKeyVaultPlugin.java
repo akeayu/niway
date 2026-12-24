@@ -89,6 +89,15 @@ public class MyfinKeyVaultPlugin extends Plugin {
 
     private void trace(String step) { android.util.Log.i("MYFIN_KEYVAULT_TRACE", step); }
 
+    /** Return bounded exception context for CI diagnosis; never log key material or arguments. */
+    private String safeDiagnosticMessage(Exception error) {
+        String message = error.getMessage();
+        if (message == null) return "NO_MESSAGE";
+        return message.replaceAll("[A-Za-z0-9+/]{32,}={0,2}", "[REDACTED]")
+            .replaceAll("(?i)(password|passphrase|secret|token)\\s*[:=]\\s*[^ ,;]+", "$1=[REDACTED]")
+            .replaceAll("[\\r\\n\\t]", " ").substring(0, Math.min(message.length(), 180));
+    }
+
     private SecretKey wrappingKey(boolean createIfMissing) throws Exception {
         trace("WRAPPING_KEY_KEYSTORE_INSTANCE_BEGIN");
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
@@ -578,7 +587,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             trace("GET_OR_CREATE_ACTIVE_KEY_COMPLETE");
             call.resolve(ret);
             trace("GET_OR_CREATE_CALL_RESOLVED");
-        } catch (Exception e) { call.reject("MYFIN Keystore key unavailable.", e); }
+        } catch (Exception e) { trace("GET_OR_CREATE_ERROR type=" + e.getClass().getName() + " message=" + safeDiagnosticMessage(e)); call.reject("MYFIN Keystore key unavailable.", e); }
     }
 
     @PluginMethod

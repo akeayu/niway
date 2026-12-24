@@ -36,7 +36,7 @@ diagnostic_snapshot() {
   echo "===== WEBVIEW PROVIDER ====="
   timeout 20s adb shell dumpsys webviewupdate 2>&1 | tail -n 100 || true
   echo "===== SAFE ACCEPTANCE MARKERS ====="
-  timeout 30s adb logcat -b main -d -v threadtime -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I 2>&1 | tail -n 500 || true
+  timeout 30s adb logcat -b main -d -v threadtime -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I MYFIN_KEYVAULT_TRACE:I 2>&1 | tail -n 700 || true
   echo "===== END DIAGNOSTICS ====="
   set -x
 }
@@ -89,7 +89,7 @@ start_logcat_capture() {
   # stream is dominated by emulator/Play Services traffic and can starve the
   # marker poller on hosted runners.
   adb logcat -b main -v threadtime \
-    -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I \
+    -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I MYFIN_KEYVAULT_TRACE:I \
     > "$LOGCAT_CAPTURE" 2>&1 &
   LOGCAT_CAPTURE_PID=$!
   sleep 1

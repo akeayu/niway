@@ -359,12 +359,29 @@ export class CapacitorLedgerRepository implements LedgerRepository {
           }
         },
         persistFinanceCommandReceipt: async receipt => {
+          const updated = await connection.run("UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND entity_id=? AND idempotency_key=? AND payload_hash=? AND status='pending'",
+            [receipt.journalEntryId, receipt.updatedAt, receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.payloadHash]);
+          if (updated.changes === 1) return;
+          const existing = await connection.query<{status:string;journal_entry_id:string|null;entity_id:string;idempotency_key:string;payload_hash:string}>(
+            "SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?", [receipt.commandId]);
+          if (existing[0]) {
+            const row = existing[0];
+            if (row.status === "posted" && row.journal_entry_id === receipt.journalEntryId && row.entity_id === receipt.entityId && row.idempotency_key === receipt.idempotencyKey && row.payload_hash === receipt.payloadHash) return;
+            throw new Error("Finance command receipt conflicts with the atomic journal posting.");
+          }
           await connection.run("INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at) VALUES(?,?,?,?,?,?,'posted',?,?,?)",
             [receipt.commandId, receipt.entityId, receipt.idempotencyKey, receipt.commandType, receipt.payloadJson, receipt.payloadHash, receipt.journalEntryId, receipt.createdAt, receipt.updatedAt]);
         },
         appendAccountingAuditEvent: async event => {
-          await connection.run("INSERT INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",
+          const inserted = await connection.run("INSERT OR IGNORE INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",
             [event.eventId, event.entityId, event.aggregateId, event.eventType, event.actorId, event.occurredAt, event.metadataJson]);
+          if (inserted.changes === 1) return;
+          const existing = await connection.query<{entity_id:string;aggregate_id:string;event_type:string;actor_id:string;occurred_at:string;metadata_json:string}>(
+            "SELECT entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json FROM accounting_audit_events WHERE event_id=?", [event.eventId]);
+          const row = existing[0];
+          if (!row || row.entity_id !== event.entityId || row.aggregate_id !== event.aggregateId || row.event_type !== event.eventType || row.actor_id !== event.actorId || row.occurred_at !== event.occurredAt || row.metadata_json !== event.metadataJson) {
+            throw new Error("Accounting audit event ID reused with different event content.");
+          }
         },
         enqueueOutboxCommand: async command => {
           const payload = JSON.stringify(command.payload);

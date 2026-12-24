@@ -549,14 +549,14 @@ export class FinanceService {
       },
       auditEvent: {
         eventId: "audit_" + command.command_id, entityId: command.entity_id, aggregateId: entry.id,
-        eventType: "journal.posted", actorId: "system:local-finance-service", occurredAt: postedAt,
+        eventType: "journal.posted", actorId: "system:local-finance-service", occurredAt: payload.recordedAt,
         metadataJson: JSON.stringify({ commandId: command.command_id, idempotencyKey: command.idempotency_key, payloadHash: command.payload_hash, sourceReference: entry.sourceReference })
       },
       outboxCommand: {
         commandId: "outbox_" + command.command_id, idempotencyKey: "ledger-post:" + command.idempotency_key,
         aggregateId: entry.id, aggregateVersion: 1, commandType: "journal.post",
-        payload: { journalEntryId: entry.id, entityId: command.entity_id, contentHash: await sha256Hex(JSON.stringify(payload)) },
-        createdAt: postedAt, status: "pending", attempts: 0
+        payload: { journalEntryId: entry.id, entityId: command.entity_id, commandPayloadHash: command.payload_hash },
+        createdAt: payload.recordedAt, status: "pending", attempts: 0
       }
     });
     return result.entry;

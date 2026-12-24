@@ -64,6 +64,7 @@ describe.each(["node", "capacitor"] as const)("canonical accounting command post
     const command = makeCommand();
     const first = await postAccountingJournalCommand(repository, command, () => "2026-12-24T10:05:00Z");
     expect(first.status).toBe("posted");
+    if (first.status !== "posted") throw new Error("Expected the command to be posted.");
     expect(first.receipt.status).toBe("posted");
     expect(first.journal?.journalId).toBe("journal-command-posting-001");
     const duplicate = await postAccountingJournalCommand(repository, command, () => "2026-12-24T10:06:00Z");

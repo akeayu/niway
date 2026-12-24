@@ -13,3 +13,11 @@ CREATE INDEX accounting_audit_events_entity_time
 
 CREATE INDEX accounting_audit_events_aggregate
   ON accounting_audit_events(aggregate_id, occurred_at);
+
+CREATE TRIGGER accounting_audit_event_no_update
+BEFORE UPDATE ON accounting_audit_events
+BEGIN SELECT RAISE(ABORT, 'accounting audit events are immutable'); END;
+
+CREATE TRIGGER accounting_audit_event_no_delete
+BEFORE DELETE ON accounting_audit_events
+BEGIN SELECT RAISE(ABORT, 'accounting audit events cannot be deleted'); END;

@@ -81,9 +81,26 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       const r=await db.get<any>("SELECT period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at FROM accounting_fiscal_periods WHERE workspace_id=? AND legal_entity_id=? AND accounting_book_id=? AND (branch_id IS ? OR branch_id=?) AND start_date<=? AND end_date>=? ORDER BY version DESC LIMIT 1",[scope.workspaceId,scope.legalEntityId,scope.accountingBookId,scope.branchId??null,scope.branchId??null,date,date]);
       return r?{periodId:r.period_id,scope:mapScope(r),startDate:r.start_date,endDate:r.end_date,status:r.status,version:r.version,updatedAt:r.updated_at}:null;
     },
+    async insertFiscalPeriod(p) {
+      if(!p.periodId.trim()||!p.startDate.match(/^\\d{4}-\\d{2}-\\d{2}$/)||!p.endDate.match(/^\\d{4}-\\d{2}-\\d{2}$/)||p.endDate<p.startDate||!Number.isInteger(p.version)||p.version<1) throw new Error("Invalid fiscal period.");
+      const n=await db.run("INSERT OR IGNORE INTO accounting_fiscal_periods(period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",[p.periodId,...scopeValues(p.scope),p.startDate,p.endDate,p.status,p.version,p.updatedAt]);
+      if(n===1)return "inserted";
+      const r=await db.get<any>("SELECT period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at FROM accounting_fiscal_periods WHERE period_id=?",[p.periodId]);
+      if(!r||!same({periodId:r.period_id,scope:mapScope(r),startDate:r.start_date,endDate:r.end_date,status:r.status,version:r.version,updatedAt:r.updated_at},p))return conflict("Fiscal period");
+      return "duplicate";
+    },
     async findApprovalPolicy(scope,date) {
       const r=await db.get<any>("SELECT policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to FROM accounting_approval_policies WHERE workspace_id=? AND legal_entity_id=? AND accounting_book_id=? AND (branch_id IS ? OR branch_id=?) AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",[scope.workspaceId,scope.legalEntityId,scope.accountingBookId,scope.branchId??null,scope.branchId??null,date,date]);
       return r?{policyId:r.policy_id,version:r.version,scope:mapScope(r),requireMakerChecker:!!r.require_maker_checker,minimumApprovals:r.minimum_approvals,allowSelfApproval:!!r.allow_self_approval,effectiveFrom:r.effective_from,...(r.effective_to?{effectiveTo:r.effective_to}:{})}:null;
+    },
+    async insertApprovalPolicy(p) {
+      if(!p.policyId.trim()||!p.version.trim()||!Number.isInteger(p.minimumApprovals)||p.minimumApprovals<0||p.minimumApprovals>10||!/^\\d{4}-\\d{2}-\\d{2}$/.test(p.effectiveFrom)||(p.effectiveTo!==undefined&&p.effectiveTo<p.effectiveFrom)) throw new Error("Invalid accounting approval policy.");
+      const n=await db.run("INSERT OR IGNORE INTO accounting_approval_policies(policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to) VALUES(?,?,?,?,?,?,?,?,?,?,?)",[p.policyId,p.version,...scopeValues(p.scope),p.requireMakerChecker?1:0,p.minimumApprovals,p.allowSelfApproval?1:0,p.effectiveFrom,p.effectiveTo??null]);
+      if(n===1)return "inserted";
+      const r=await db.get<any>("SELECT policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to FROM accounting_approval_policies WHERE policy_id=? AND version=?",[p.policyId,p.version]);
+      const existing=r?{policyId:r.policy_id,version:r.version,scope:mapScope(r),requireMakerChecker:!!r.require_maker_checker,minimumApprovals:r.minimum_approvals,allowSelfApproval:!!r.allow_self_approval,effectiveFrom:r.effective_from,...(r.effective_to?{effectiveTo:r.effective_to}:{})}:null;
+      if(!existing||!same(existing,p))return conflict("Approval policy");
+      return "duplicate";
     },
     async listApprovalDecisions(commandId) {
       const rows=await db.all<any>("SELECT decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version FROM accounting_approval_decisions WHERE command_id=? ORDER BY decided_at,decision_id",[commandId]);
@@ -182,7 +199,7 @@ export async function evaluateAccountingPostingGuards(
   if(decisions.some(d=>d.outcome==="rejected"))throw new Error("Accounting command has been rejected.");
   const approvals=decisions.filter(d=>d.outcome==="approved"&&d.policyVersion===policy.version);
   const uniqueActors=new Set(approvals.map(d=>d.actorId));
-  if(!policy.allowSelfApproval&&uniqueActors.has(command.actorId))uniqueActors.delete(command.actorId);
+  if((policy.requireMakerChecker||!policy.allowSelfApproval)&&uniqueActors.has(command.actorId))uniqueActors.delete(command.actorId);
   const required=Math.max(policy.minimumApprovals,policy.requireMakerChecker?1:0);
   if(uniqueActors.size<required)return {status:"pending_approval",period,policy,approvals:uniqueActors.size};
   return {status:"ready",period,policy};

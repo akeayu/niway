@@ -219,7 +219,9 @@ export interface AccountingUnitOfWork {
   insertExchangeRateSnapshot(snapshot: ExchangeRateSnapshot): Promise<"inserted" | "duplicate">;
   insertLegacyEntityBookMapping(mapping: LegacyEntityBookMapping): Promise<"inserted" | "duplicate">;
   findFiscalPeriod(scope: AccountingScope, effectiveDate: string): Promise<AccountingFiscalPeriod | null>;
+  insertFiscalPeriod(period: AccountingFiscalPeriod): Promise<"inserted" | "duplicate">;
   findApprovalPolicy(scope: AccountingScope, effectiveDate: string): Promise<AccountingApprovalPolicy | null>;
+  insertApprovalPolicy(policy: AccountingApprovalPolicy): Promise<"inserted" | "duplicate">;
   listApprovalDecisions(commandId: AccountingCommandId): Promise<readonly AccountingApprovalDecision[]>;
   insertApprovalDecision(decision: AccountingApprovalDecision): Promise<"inserted" | "duplicate">;
   insertCommandReceipt(receipt: AccountingCommandReceipt): Promise<"inserted" | "duplicate">;

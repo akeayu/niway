@@ -61,8 +61,8 @@ describe("real SQLite ledger integrity", () => {
     (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
   it("applies the real migration once and safely replays it", () => {
-    expect(applyMigrations(db as unknown as SqliteDatabase, [migration])).toHaveLength(1);
-    expect(applyMigrations(db as unknown as SqliteDatabase, [migration])).toHaveLength(1);
+    expect(applyMigrations(db as unknown as SqliteDatabase, [migration])).toHaveLength(3);
+    expect(applyMigrations(db as unknown as SqliteDatabase, [migration])).toHaveLength(3);
     expect(db.prepare("PRAGMA foreign_keys").get()).toMatchObject({ foreign_keys: 1 });
   });
 

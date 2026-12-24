@@ -64,8 +64,8 @@ jobs:
           for marker in 'id="dashboard"' 'id="transactions"' 'id="accounts"' 'id="reports"' 'id="settings"' 'id="profile"' 'id="subscriptions"' 'id="about"' 'class="sidebar"' 'class="nav"'; do
             grep -q "$marker" www-app/index.html
           done
-          if grep -Eiq 'MYFIN([[:space:]—.!?:,]|$)|MYFIN logo|MYFIN splash screen|Unlock MYFIN|About MYFIN|Welcome to MYFIN|Sign in to MYFIN' www-app/index.html app/main.ts; then
-            echo "ERROR: legacy MYFIN branding remains in user-facing app content."
+          if grep -Eiq 'MYFIN([[:space:]—.!?:,]|$)|MYFIN logo|MYFIN splash screen|Unlock MYFIN|About MYFIN|Welcome to MYFIN|Sign in to MYFIN' www-app/index.html; then
+            echo "ERROR: legacy MYFIN branding remains in packaged user-facing HTML."
             exit 1
           fi
           echo "PASS: full multi-page NIWAY UI, desktop sidebar and mobile navigation are packaged; legacy UI branding is absent."

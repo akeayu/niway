@@ -235,7 +235,7 @@ export async function evaluateAccountingPostingGuards(
   for(const line of command.lines){
     for(const amount of [line.transactionDebit,line.functionalDebit]){
       const policy=await unit.findCurrencyPolicy(amount.currency,amount.currencyPolicyVersion);
-      if(!policy||policy.scale!==amount.scale)throw new Error("Journal references a missing or mismatched currency precision policy.");
+      if(!policy||policy.scale!==amount.scale||policy.effectiveFrom>command.effectiveDate||(policy.effectiveTo!==undefined&&policy.effectiveTo<command.effectiveDate))throw new Error("Journal references a missing, ineffective, or mismatched currency precision policy.");
       currencies.set(amount.currency,amount.currencyPolicyVersion);
     }
     if(line.exchangeRateId){

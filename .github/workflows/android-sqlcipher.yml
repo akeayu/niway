@@ -1,5 +1,8 @@
 name: MYFIN Android SQLite verification
 on:
+  push:
+    branches:
+      - fix/niway-a3-pinned-baseline-validation
   pull_request:
     types: [opened, synchronize, reopened]
     branches:

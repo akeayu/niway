@@ -28,6 +28,7 @@ import migration006 from "../migrations/006_business_vault_registry.sql?raw";
 import migration007 from "../migrations/007_chart_of_accounts_hierarchy.sql?raw";
 import migration008 from "../migrations/008_accounting_audit_events.sql?raw";
 import migration009 from "../migrations/009_legacy_entity_book_mapping.sql?raw";
+import migration010 from "../migrations/010_accounting_uow_and_posting_guards.sql?raw";
 
 
 const LOCAL_PERSONAL_DATABASE = "myfin_finance_v2";
@@ -44,7 +45,8 @@ const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
   {id:"006_business_vault_registry.sql",sql:migration006},
   {id:"007_chart_of_accounts_hierarchy.sql",sql:migration007},
   {id:"008_accounting_audit_events.sql",sql:migration008},
-  {id:"009_legacy_entity_book_mapping.sql",sql:migration009}
+  {id:"009_legacy_entity_book_mapping.sql",sql:migration009},
+  {id:"010_accounting_uow_and_posting_guards.sql",sql:migration010}
 ];
 
 type EntryType = "income" | "expense" | "transfer";

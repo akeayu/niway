@@ -57,18 +57,14 @@ describe("MYFIN two-phase SQLCipher key rotation", () => {
     expect(h.vault.commitDatabaseKeyRotation).toHaveBeenCalledWith("rotation-1");
   });
 
-  it("repairs the Capacitor secret store after a crash between SQLCipher rekey and preference update", async () => {
+  it("reconciles a pending scoped rotation without touching any plugin-global secret", async () => {
     const h = harness("new");
     h.vault.getPendingDatabaseKeyRotation = vi.fn(async () => ({
       pending: true, rotationId: "rotation-1", oldSecret: "old-key", newSecret: "new-key"
     }));
-    h.sqlite.checkEncryptionSecret = vi.fn()
-      .mockImplementationOnce(async () => { throw new Error("no passphrase stored"); })
-      .mockImplementation(async ({ passphrase }) => ({ result: passphrase === "new-key" }));
     await expect(reconcilePendingMyfinKeyRotation(h.sqlite, h.vault, "myfin_test")).resolves.toBe("RECONCILED_COMMIT");
-    expect(h.sqlite.clearEncryptionSecret).toHaveBeenCalledOnce();
-    expect(h.sqlite.setEncryptionSecret).toHaveBeenCalledWith({ passphrase: "new-key" });
     expect(h.vault.commitDatabaseKeyRotation).toHaveBeenCalledWith("rotation-1");
+    expect(h.state().unrelated).toBe("old");
   });
 
   it("aborts a staged rotation when the old SQLCipher key remains active", async () => {

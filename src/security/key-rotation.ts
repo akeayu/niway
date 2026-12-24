@@ -15,7 +15,6 @@ async function isDatabaseKeyAccepted(sqlite: SqliteKeyRotationPort, database: st
   catch { return false; }
 }
 
-/** Repair the plugin's stored passphrase only after the candidate opens the real SQLCipher file. */
 /**
  * Two-phase rotation: stage a Keystore-wrapped key, rekey SQLCipher, verify the
  * real database with cipher_integrity_check, then promote the staged key.

@@ -432,7 +432,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             prefs().getBoolean("niway_acceptance_fixture_mode", false);
         if (acceptanceFixtureMode) {
             if (!isAcceptanceFixtureDatabase(database))
-                throw new SecurityException("Acceptance fixture mode is restricted to the two synthetic NIWAY test databases.");
+                throw new SecurityException("Acceptance fixture mode is restricted to explicitly allowlisted synthetic test databases.");
         } else {
             requireOwnerUnlocked();
             if (database != null && database.startsWith("myfin_business_")) requireBusinessPassword(database);
@@ -584,7 +584,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
     static boolean isAcceptanceFixtureDatabase(String database) {
         return "niway_acceptance_personal_source".equals(database) ||
             "niway_acceptance_business_source".equals(database) ||
-            "myfin_android_smoke".equals(database);
+            "myfin_android_smoke".equals(database) ||
+            "myfin_journal_smoke".equals(database);
     }
 
     @PluginMethod

@@ -139,7 +139,8 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(body).toContain('"niway_acceptance_personal_source".equals(database)');
     expect(body).toContain('"niway_acceptance_business_source".equals(database)');
     expect(body).toContain('"myfin_android_smoke".equals(database)');
-    expect(body.match(/\.equals\(database\)/g)).toHaveLength(3);
+    expect(body).toContain('"myfin_journal_smoke".equals(database)');
+    expect(body.match(/\.equals\(database\)/g)).toHaveLength(4);
     expect(body).not.toContain("startsWith");
     expect(body).not.toContain("matches(");
     expect(body).not.toContain('"myfin_finance_v2"');

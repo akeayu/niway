@@ -707,7 +707,7 @@ async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   const extension=format==="xlsx"?"xlsx":format;
   const mimeType=format==="csv"?"text/csv":format==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"application/pdf";
   const bytes=format==="csv"?builders.buildCsv(report):format==="xlsx"?await builders.buildXlsx(report):builders.buildPdf(report);
-  const fileName="myfin-"+state.entity+"-report-"+period+"-"+range.start+"-"+range.end+"."+extension;
+  const fileName="niway-"+state.entity+"-report-"+period+"-"+range.start+"-"+range.end+"."+extension;
   const saved=await myfinReportExport.saveFile({fileName,mimeType,base64:bytesToBase64(bytes)});
   if(!saved||saved.bytes!==bytes.length)throw new Error("Android did not confirm the complete report write.");
   toast("Saved "+saved.fileName+" ("+saved.bytes+" bytes).");
@@ -1174,7 +1174,7 @@ function wireEvents() {
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
       const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge,async(database)=>{
-        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&selectedHeader.magic!=="NIWAY-ENCRYPTED-BACKUP"&&database.startsWith("myfin_business_")){
+        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&selectedHeader.magic!=="MYFIN-ENCRYPTED-BACKUP"&&database.startsWith("myfin_business_")){
           let injected=false;try{injected=localStorage.getItem("niway:acceptance:v2-interruption-injected")==="1";}catch{/* no persisted injection marker */}
           if(!injected){
             try{localStorage.setItem("niway:acceptance:v2-interruption-injected","1");}catch{/* process restart remains the controlling evidence */}
@@ -1184,7 +1184,7 @@ function wireEvents() {
           }
         }
       });
-      const isV1=selectedHeader.magic==="NIWAY-ENCRYPTED-BACKUP";
+      const isV1=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP";
       const result=isV1
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);

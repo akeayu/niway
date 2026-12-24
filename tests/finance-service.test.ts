@@ -267,8 +267,9 @@ describe("durable finance accounts and transactions",()=>{
     expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
     expect(native.prepare("SELECT status,journal_entry_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted",journal_entry_id:first.id});
     expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_posted_journals WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({count:1});
-    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_uow_audit_events WHERE aggregate_id LIKE ?").get("%"+input.idempotencyKey+"%")).toMatchObject({count:0});
-    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_outbox_events WHERE idempotency_key LIKE ?").get("%"+input.idempotencyKey+"%")).toMatchObject({count:1});
+    const financeCommand=native.prepare("SELECT command_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey) as {command_id:string};
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_uow_audit_events WHERE aggregate_id=?").get("journal-"+financeCommand.command_id)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_outbox_events WHERE idempotency_key=?").get("accounting-journal-posted:"+financeCommand.command_id)).toMatchObject({count:1});
   });
 
   it("holds legacy finance commands for a distinct checker and recovers them after approval",async()=>{
@@ -387,7 +388,17 @@ describe("encrypted budget and savings domain", () => {
 describe("ledger-derived account balances and net worth",()=>{
   let native:DatabaseSync;
   let service:FinanceService;
-  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize(["personal","business"]);});
+  beforeEach(async()=>{
+    native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize(["personal","business"]);
+    native.prepare("INSERT INTO accounting_legacy_entity_book_mappings(legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by) VALUES(?,?,?,?,?,?,?,?)")
+      .run("personal","workspace:personal","legal:personal",null,"book:personal","test-map-v1","2026-01-01T00:00:00Z","test-admin");
+    native.prepare("INSERT INTO accounting_currency_policies(currency,version,scale,rounding_mode,effective_from,effective_to) VALUES(?,?,?,?,?,NULL)")
+      .run("ETB","etb-v1",2,"half_even","2026-01-01");
+    native.prepare("INSERT INTO accounting_fiscal_periods(period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .run("period-personal","workspace:personal","legal:personal",null,"book:personal","2026-01-01","2026-12-31","open",1,"2026-01-01T00:00:00Z");
+    native.prepare("INSERT INTO accounting_approval_policies(policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to) VALUES(?,?,?,?,?,?,?,?,?,?,NULL)")
+      .run("policy-personal","v1","workspace:personal","legal:personal",null,"book:personal",0,0,1,"2026-01-01");
+  });
   afterEach(()=>native.close());
   it("calculates balances from journal lines and treats transfers as net-worth neutral",async()=>{
     const accounts=await service.listAccounts("personal");

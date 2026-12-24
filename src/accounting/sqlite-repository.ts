@@ -159,7 +159,7 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
         throw new Error("Legacy finance posting identity does not match its command.");
       const existing=await db.get<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,status,posted_at,content_hash FROM journal_entries WHERE entity_id=? AND idempotency_key=?",[j.entityId,j.idempotencyKey]);
       if(existing){
-        if(existing.id!==j.id||existing.entity_id!==j.entityId||existing.idempotency_key!==j.idempotencyKey||existing.effective_date!==j.effectiveDate||existing.recorded_at!==j.recordedAt||existing.calendar_system!==j.calendarSystem||existing.calendar_algorithm_version!==j.calendarAlgorithmVersion||existing.source_reference!==j.sourceReference||existing.status!=="posted"||existing.posted_at!==j.postedAt||existing.content_hash!==j.contentHash)
+        if(existing.id!==j.id||existing.entity_id!==j.entityId||existing.idempotency_key!==j.idempotencyKey||existing.effective_date!==j.effectiveDate||existing.recorded_at!==j.recordedAt||existing.calendar_system!==j.calendarSystem||existing.calendar_algorithm_version!==j.calendarAlgorithmVersion||existing.source_reference!==j.sourceReference||existing.status!=="posted"||existing.content_hash!==j.contentHash)
           conflict("Legacy posted journal");
         const lines=await db.all<any>("SELECT account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
         const expected=[...j.lines].map((line,index)=>({id:j.id+":"+index,account_id:line.accountId,currency:line.currency,debit_minor:line.debitMinor,credit_minor:line.creditMinor,memo:line.memo??null}));
@@ -184,6 +184,25 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       const row=await db.get<any>("SELECT status,journal_entry_id,entity_id,idempotency_key,payload_hash FROM finance_commands WHERE command_id=?",[c.commandId]);
       if(!row||row.status!=="posted"||row.journal_entry_id!==c.journalEntryId||row.entity_id!==c.entityId||row.idempotency_key!==c.idempotencyKey||row.payload_hash!==c.payloadHash)
         throw new Error("Legacy finance command receipt conflicts with the atomic posting.");
+
+      const auditEventId="audit_"+c.commandId;
+      const auditMetadata=json({commandId:c.commandId,idempotencyKey:c.idempotencyKey,payloadHash:c.payloadHash,sourceReference:j.sourceReference});
+      const auditChanges=await db.run("INSERT OR IGNORE INTO accounting_audit_events(event_id,entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",[auditEventId,j.entityId,j.id,"journal.posted","system:local-finance-service",j.recordedAt,auditMetadata]);
+      if(auditChanges!==1){
+        const audit=await db.get<any>("SELECT entity_id,aggregate_id,event_type,actor_id,occurred_at,metadata_json FROM accounting_audit_events WHERE event_id=?",[auditEventId]);
+        if(!audit||audit.entity_id!==j.entityId||audit.aggregate_id!==j.id||audit.event_type!=="journal.posted"||audit.actor_id!=="system:local-finance-service"||audit.occurred_at!==j.recordedAt||audit.metadata_json!==auditMetadata)
+          conflict("Legacy finance audit event");
+      }
+      const outboxCommandId="outbox_"+c.commandId;
+      const outboxKey="ledger-post:"+c.idempotencyKey;
+      const outboxPayload=json({journalEntryId:j.id,entityId:j.entityId,commandPayloadHash:c.payloadHash});
+      const existingOutbox=await db.get<any>("SELECT command_id,aggregate_id,aggregate_version,command_type,payload_json,created_at FROM sync_outbox WHERE idempotency_key=?",[outboxKey]);
+      if(existingOutbox){
+        if(existingOutbox.command_id!==outboxCommandId||existingOutbox.aggregate_id!==j.id||existingOutbox.aggregate_version!==1||existingOutbox.command_type!=="journal.post"||existingOutbox.payload_json!==outboxPayload||existingOutbox.created_at!==j.recordedAt)
+          conflict("Legacy finance outbox command");
+      }else{
+        await db.run("INSERT INTO sync_outbox(command_id,idempotency_key,aggregate_id,aggregate_version,command_type,payload_json,created_at,status,attempts) VALUES(?,?,?,?,?,?,?,'pending',0)",[outboxCommandId,outboxKey,j.id,1,"journal.post",outboxPayload,j.recordedAt]);
+      }
     }
   };
 }

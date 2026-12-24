@@ -177,11 +177,11 @@ function applyLanguage(language: "am"|"en") {
     "Save CSV":"CSV ያስቀምጡ",
     "Save Excel (.xlsx)":"Excel (.xlsx) ያስቀምጡ",
     "Save PDF":"PDF ያስቀምጡ","Print report":"ሪፖርቱን ያትሙ",
-    "Choose a destination in Android Files. MYFIN confirms the export only after the selected file has been written successfully.":"በAndroid Files ውስጥ የማስቀመጫ ቦታ ይምረጡ። MYFIN ፋይሉ በተሳካ ሁኔታ ከተጻፈ በኋላ ብቻ ማስቀመጡን ያረጋግጣል።",
+    "Choose a destination in Android Files. NIWAY confirms the export only after the selected file has been written successfully.":"በAndroid Files ውስጥ የማስቀመጫ ቦታ ይምረጡ። ንዋይ ፋይሉ በተሳካ ሁኔታ ከተጻፈ በኋላ ብቻ ማስቀመጡን ያረጋግጣል።",
     "INTELLIGENCE":"ብልህነት","BEYOND":"ከዚያ በላይ","ACCOUNTING":"ሒሳብ አያያዝ",
     "◈ PRIVATE FINANCIAL SYSTEM":"◈ የግል የፋይናንስ ሥርዓት","MATRIX / FINANCE OS":"ማትሪክስ / የፋይናንስ ስርዓተ ክወና",
     "PERSONAL FINANCE INTELLIGENCE":"የግል ፋይናንስ ብልህነት","SYS / 001":"ስርዓት / 001",
-    "Secure financial workspace":"ደህንነቱ የተጠበቀ የፋይናንስ የሥራ ቦታ","Sign in to MYFIN":"ወደ MYFIN ይግቡ","Access your encrypted financial workspace.":"የተመሰጠረውን የፋይናንስ የሥራ ቦታዎን ይክፈቱ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ግባ","Forgot password?":"የይለፍ ቃል ረስተዋል?","Full name":"ሙሉ ስም","Account type":"የመለያ አይነት","Personal":"የግል","Organization":"ድርጅት","Create account":"መለያ ይፍጠሩ","Verify email and continue":"ኢሜይል አረጋግጠው ይቀጥሉ","Request recovery code":"የመልሶ ማግኛ ኮድ ይጠይቁ","Reset password":"የይለፍ ቃል ይቀይሩ","Net worth · ETB":"ጠቅላላ ሀብት · ETB","Profile":"መገለጫ","Subscriptions":"የደንበኝነት እቅዶች","About":"ስለ MYFIN","Financial reports":"የፋይናንስ ሪፖርቶች","Create budget":"በጀት ይፍጠሩ","Create savings goal":"የቁጠባ ግብ ይፍጠሩ","Security":"ደህንነት","Manage subscription":"የደንበኝነት እቅድ ያስተዳድሩ","About MYFIN":"ስለ MYFIN","Personal profile":"የግል መገለጫ","Organization profile":"የድርጅት መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","MYFIN subscriptions":"የMYFIN ደንበኝነት እቅዶች","Available subscription modes":"ያሉ የደንበኝነት አይነቶች","Income and expense comparison":"የገቢና ወጪ ንጽጽር","Transactions by category":"ግብይቶች በምድብ","WORKSPACE / የሥራ ቦታ":"የሥራ ቦታ / WORKSPACE","Overview · ዋና ገጽ":"ዋና ገጽ · Overview","Transactions · ግብይቶች":"ግብይቶች · Transactions","Accounts · ሂሳቦች":"ሂሳቦች · Accounts","Budgets · በጀት":"በጀት · Budgets","Reports · ሪፖርቶች":"ሪፖርቶች · Reports","MANAGEMENT / አስተዳደር":"አስተዳደር / MANAGEMENT","Profile · መገለጫ":"መገለጫ · Profile","Settings · ቅንብሮች":"ቅንብሮች · Settings","LOCAL VAULT":"የአካባቢ ማከማቻ","ENCRYPTED · ACTIVE":"የተመሰጠረ · ንቁ","MYFIN MATRIX":"MYFIN ማትሪክስ","PRIVATE BY DESIGN":"በንድፍ የግል ጥበቃ","SQLCipher":"SQLCipher","Android Keystore":"Android Keystore","WELCOME TO MYFIN · FINANCIAL INTELLIGENCE":"እንኳን ወደ MYFIN በደህና መጡ · የፋይናንስ ብልህ መፍትሔ","የይለፍ ቃል · Password":"የይለፍ ቃል","SHOW":"አሳይ","HIDE":"ደብቅ","የይለፍ ቃል ያረጋግጡ · Confirm password":"የይለፍ ቃል ያረጋግጡ","MYFIN MATRIX · BLACK":"MYFIN ማትሪክስ · ጥቁር"
+    "Secure financial workspace":"ደህንነቱ የተጠበቀ የፋይናንስ የሥራ ቦታ","Sign in to NIWAY":"ወደ ንዋይ ይግቡ","Access your encrypted financial workspace.":"የተመሰጠረውን የፋይናንስ የሥራ ቦታዎን ይክፈቱ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ግባ","Forgot password?":"የይለፍ ቃል ረስተዋል?","Full name":"ሙሉ ስም","Account type":"የመለያ አይነት","Personal":"የግል","Organization":"ድርጅት","Create account":"መለያ ይፍጠሩ","Verify email and continue":"ኢሜይል አረጋግጠው ይቀጥሉ","Request recovery code":"የመልሶ ማግኛ ኮድ ይጠይቁ","Reset password":"የይለፍ ቃል ይቀይሩ","Net worth · ETB":"ጠቅላላ ሀብት · ETB","Profile":"መገለጫ","Subscriptions":"የደንበኝነት እቅዶች","About":"ስለ ንዋይ","Financial reports":"የፋይናንስ ሪፖርቶች","Create budget":"በጀት ይፍጠሩ","Create savings goal":"የቁጠባ ግብ ይፍጠሩ","Security":"ደህንነት","Manage subscription":"የደንበኝነት እቅድ ያስተዳድሩ","About NIWAY":"ስለ ንዋይ","Personal profile":"የግል መገለጫ","Organization profile":"የድርጅት መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","NIWAY subscriptions":"የንዋይ ደንበኝነት እቅዶች","Available subscription modes":"ያሉ የደንበኝነት አይነቶች","Income and expense comparison":"የገቢና ወጪ ንጽጽር","Transactions by category":"ግብይቶች በምድብ","WORKSPACE / የሥራ ቦታ":"የሥራ ቦታ / WORKSPACE","Overview · ዋና ገጽ":"ዋና ገጽ · Overview","Transactions · ግብይቶች":"ግብይቶች · Transactions","Accounts · ሂሳቦች":"ሂሳቦች · Accounts","Budgets · በጀት":"በጀት · Budgets","Reports · ሪፖርቶች":"ሪፖርቶች · Reports","MANAGEMENT / አስተዳደር":"አስተዳደር / MANAGEMENT","Profile · መገለጫ":"መገለጫ · Profile","Settings · ቅንብሮች":"ቅንብሮች · Settings","LOCAL VAULT":"የአካባቢ ማከማቻ","ENCRYPTED · ACTIVE":"የተመሰጠረ · ንቁ","NIWAY MATRIX":"ንዋይ ማትሪክስ","PRIVATE BY DESIGN":"በንድፍ የግል ጥበቃ","SQLCipher":"SQLCipher","Android Keystore":"Android Keystore","WELCOME TO NIWAY · FINANCIAL INTELLIGENCE":"እንኳን ወደ ንዋይ በደህና መጡ · የፋይናንስ ብልህ መፍትሔ","የይለፍ ቃል · Password":"የይለፍ ቃል","SHOW":"አሳይ","HIDE":"ደብቅ","የይለፍ ቃል ያረጋግጡ · Confirm password":"የይለፍ ቃል ያረጋግጡ","NIWAY MATRIX · BLACK":"ንዋይ ማትሪክስ · ጥቁር"
   };
   Object.assign(translations,{
     "Posting":"የሚለጥፍ ሁኔታ","Account details":"የሂሳብ ዝርዝር","Back to chart of accounts":"ወደ ሂሳቦች መዋቅር ተመለስ","Balance":"ቀሪ ሂሳብ","Parent":"ወላጅ","Child accounts":"ንዑስ ሂሳቦች","Top level":"ከፍተኛ ደረጃ","Yes":"አዎ","Grouping only":"የማደራጃ ሂሳብ ብቻ","No parent · top level":"ወላጅ የለም · ከፍተኛ ደረጃ","New child account":"አዲስ ንዑስ ሂሳብ","No posted ledger activity.":"የተመዘገበ የሒሳብ እንቅስቃሴ የለም።",
@@ -197,16 +197,16 @@ function applyLanguage(language: "am"|"en") {
     "Account sessions are encrypted with the Android Keystore.":"የመለያ ክፍለ ጊዜዎች በAndroid Keystore ይመሰጠራሉ።",
     "Create budgets and savings targets, then track actual progress from posted ledger transactions.":"በጀትና የቁጠባ ግቦችን ይፍጠሩ፤ ከተመዘገቡ የሒሳብ ግብይቶች ጋር እውነተኛ እድገትን ይከታተሉ።",
     "Create budget":"በጀት ይፍጠሩ","Budget name":"የበጀት ስም","Expense category":"የወጪ ምድብ","Budget amount (ETB)":"የበጀት መጠን (ETB)","Period start":"የመጀመሪያ ቀን","Period end":"የመጨረሻ ቀን","Save budget":"በጀት ያስቀምጡ","Active budgets":"ንቁ በጀቶች","Goal name":"የግብ ስም","Target amount (ETB)":"የዒላማ መጠን (ETB)","Target date (optional)":"የዒላማ ቀን (አማራጭ)","Savings goals":"የቁጠባ ግቦች",
-    "Live summaries calculated from posted MYFIN ledger transactions in the selected workspace.":"በተመረጠው የሥራ ቦታ ከተመዘገቡ የMYFIN ግብይቶች የሚሰሉ የቀጥታ ማጠቃለያዎች።",
+    "Live summaries calculated from posted NIWAY ledger transactions in the selected workspace.":"በተመረጠው የሥራ ቦታ ከተመዘገቡ የንዋይ ግብይቶች የሚሰሉ የቀጥታ ማጠቃለያዎች።",
     "Total income":"ጠቅላላ ገቢ","Total expenses":"ጠቅላላ ወጪ","Net cash movement":"የተጣራ የገንዘብ እንቅስቃሴ","Posted transactions":"የተመዘገቡ ግብይቶች","Income":"ገቢ","Expenses":"ወጪዎች",
-    "Configure your MYFIN workspace and security preferences.":"የMYFIN የሥራ ቦታዎንና የደህንነት ምርጫዎን ያዋቅሩ።",
-    "MYFIN protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"MYFIN የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢያዊ ዳታቤዝ ቁልፍን አይተካም።",
+    "Configure your NIWAY workspace and security preferences.":"የንዋይ የሥራ ቦታዎንና የደህንነት ምርጫዎን ያዋቅሩ።",
+    "NIWAY protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"ንዋይ የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢያዊ ዳታቤዝ ቁልፍን አይተካም።",
     "Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።","Organization ID":"የድርጅት መለያ","Refresh organization":"የድርጅት መረጃን ያድሱ","Legal name":"ሕጋዊ ስም","Organization members":"የድርጅት አባላት","Invite a member":"አባል ይጋብዙ","Member email":"የአባሉ ኢሜይል","Role":"ሚና","Finance manager":"የፋይናንስ አስተዳዳሪ","Member":"አባል","Viewer":"ተመልካች","Administrator":"አስተዳዳሪ","Send invitation":"ግብዣ ይላኩ","Settings and configuration":"ቅንብሮችና ውቅር","Sign out":"ውጣ",
     "Compare subscription features, current entitlements and account limits.":"የደንበኝነት ባህሪያትን፣ የአሁኑን መብቶችና የመለያ ገደቦችን ያነጻጽሩ።","Loading current subscription…":"የአሁኑ ደንበኝነት እየተጫነ ነው…","Plan comparison · የእቅድ ንጽጽር":"የእቅድ ንጽጽር · Plan comparison",
-    "Personal · Business · Enterprise":"የግል · ንግድ · ትልቅ ድርጅት","MYFIN is an Ethiopia-first financial management platform for individuals, businesses and organizations.":"MYFIN ለግለሰቦች፣ ለንግዶችና ለድርጅቶች የተዘጋጀ ኢትዮጵያን ቅድሚያ የሚሰጥ የፋይናንስ መድረክ ነው።",
+    "Personal · Business · Enterprise":"የግል · ንግድ · ትልቅ ድርጅት","NIWAY is an Ethiopia-first financial management platform for individuals, businesses and organizations.":"ንዋይ ለግለሰቦች፣ ለንግዶችና ለድርጅቶች የተዘጋጀ ኢትዮጵያን ቅድሚያ የሚሰጥ የፋይናንስ መድረክ ነው።",
     "It combines encrypted on-device financial records, double-entry accounting, budgeting, savings goals, financial reports and governed organization access.":"በመሣሪያው ላይ የተመሰጠሩ መዝገቦችን፣ ድርብ ግቤት ሒሳብ አያያዝን፣ በጀትን፣ የቁጠባ ግቦችን፣ ሪፖርቶችንና የተቆጣጠረ የድርጅት መዳረሻን ያጣምራል።",
     "Product":"ምርት","Application package":"የመተግበሪያ ጥቅል","Base currency":"መሠረታዊ ገንዘብ","Data protection":"የውሂብ ጥበቃ","Privacy and security":"ግላዊነትና ደህንነት",
-    "Financial records are encrypted on the Android device. Account identity and organization access are verified by the MYFIN API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በMYFIN API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።","Back to profile":"ወደ መገለጫ ተመለስ"
+    "Financial records are encrypted on the Android device. Account identity and organization access are verified by the NIWAY API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በንዋይ API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።","Back to profile":"ወደ መገለጫ ተመለስ"
   });
   Object.assign(translations,{
     "ንብረቶች · ASSETS":"ንብረቶች","ዕዳዎች · LIABILITIES":"ዕዳዎች","ካፒታል · EQUITY":"ካፒታል","ገቢ · INCOME":"ገቢ","ወጪ · EXPENSES":"ወጪ",
@@ -216,8 +216,8 @@ function applyLanguage(language: "am"|"en") {
     "Personal finance dashboard":"የግል ፋይናንስ ዳሽቦርድ","Income and expense tracking":"ገቢና ወጪ ክትትል","Basic accounts and transaction history":"መሠረታዊ ሂሳቦችና የግብይት ታሪክ","Essential financial summaries":"አስፈላጊ የፋይናንስ ማጠቃለያዎች","Encrypted offline finance storage":"የተመሰጠረ ከመስመር ውጭ የፋይናንስ ማከማቻ","Basic data export":"መሠረታዊ የውሂብ ማውጣት","Advanced budgets and savings goals":"የላቁ በጀቶችና የቁጠባ ግቦች","Unlimited transaction history":"ያልተገደበ የግብይት ታሪክ","Advanced cash-flow and spending reports":"የላቁ የገንዘብ ፍሰትና የወጪ ሪፖርቶች","Recurring transactions and reminders":"ተደጋጋሚ ግብይቶችና አስታዋሾች","Expanded export and backup controls":"የተሻሻሉ የማውጣትና የምትኬ ቁጥጥሮች","Priority support":"ቅድሚያ ያለው ድጋፍ",
     "Organization profile and business workspace":"የድርጅት መገለጫና የንግድ የሥራ ቦታ","Business accounts and cash-flow reporting":"የንግድ ሂሳቦችና የገንዘብ ፍሰት ሪፖርት","Team invitations and role-based access":"የቡድን ግብዣዎችና በሚና የተመሠረተ መዳረሻ","Budget controls and approval-ready workflows":"የበጀት ቁጥጥርና ለማጽደቅ የተዘጋጁ ሂደቶች","Customer, supplier and category dimensions":"የደንበኛ፣ አቅራቢና ምድብ መለያዎች","Business statements and exports":"የንግድ መግለጫዎችና የውሂብ ማውጫዎች","Expanded IROKA business insights":"የተሻሻሉ የIROKA የንግድ ግንዛቤዎች",
     "Multi-entity organization management":"ባለብዙ አካል የድርጅት አስተዳደር","Centralized administration and policy controls":"ማዕከላዊ አስተዳደርና የፖሊሲ ቁጥጥር","Granular roles and access governance":"ዝርዝር ሚናዎችና የመዳረሻ አስተዳደር","Audit and compliance reporting":"የኦዲትና የተገዢነት ሪፖርቶች","Enterprise integration and API controls":"የድርጅት ውህደትና API ቁጥጥሮች","Priority support and managed onboarding":"ቅድሚያ ድጋፍና የተቆጣጠረ ማስጀመር",
-    "Optional intelligence package separate from MYFIN core":"ከMYFIN ዋና ምርት የተለየ አማራጭ የብልህነት ጥቅል","Consent-based financial summaries and cash-flow analysis":"በፈቃድ የሚመሠረቱ የፋይናንስ ማጠቃለያዎችና የገንዘብ ፍሰት ትንተና","Budget and spending insights":"የበጀትና የወጪ ግንዛቤዎች","Transaction categorization proposals":"የግብይት ምደባ ሐሳቦች","Owner-approved recommendations":"በባለቤት የተፈቀዱ ምክረ ሐሳቦች","No autonomous ledger posting or money movement":"ያለ ፈቃድ የሒሳብ መዝገብ ማስገባት ወይም ገንዘብ ማንቀሳቀስ የለም",
-    "Subscription status not connected":"የደንበኝነት ሁኔታ አልተገናኘም","The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.":"የእቅዶች ዝርዝርና ንጽጽር ከመስመር ውጭ ይታያሉ። የተረጋገጠ እቅድ፣ የእድሳት ቀንና የክፍያ ሁኔታ የMYFIN API ይፈልጋሉ።","Checkout is disabled until a billing provider and verified prices are configured.":"የክፍያ አቅራቢና የተረጋገጡ ዋጋዎች እስኪዋቀሩ ድረስ ክፍያ አይነቃም።","Checkout unavailable until billing is configured.":"የክፍያ ስርዓት እስኪዋቀር ድረስ ግዢ አይገኝም።","Continue to checkout":"ወደ ክፍያ ይቀጥሉ","Cancel renewal":"እድሳት ይሰርዙ","Current subscription:":"የአሁኑ ደንበኝነት:","Status:":"ሁኔታ:","Renewal:":"እድሳት:","No budgets have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም በጀት አልተፈጠረም።","No savings goals have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም የቁጠባ ግብ አልተፈጠረም።","Contribution (ETB)":"መዋጮ (ETB)","Add contribution":"መዋጮ ያክሉ","No target date":"የዒላማ ቀን የለም","Unable to load subscription details.":"የደንበኝነት ዝርዝሮችን መጫን አልተቻለም።"
+    "Optional intelligence package separate from NIWAY core":"ከንዋይ ዋና ምርት የተለየ አማራጭ የብልህነት ጥቅል","Consent-based financial summaries and cash-flow analysis":"በፈቃድ የሚመሠረቱ የፋይናንስ ማጠቃለያዎችና የገንዘብ ፍሰት ትንተና","Budget and spending insights":"የበጀትና የወጪ ግንዛቤዎች","Transaction categorization proposals":"የግብይት ምደባ ሐሳቦች","Owner-approved recommendations":"በባለቤት የተፈቀዱ ምክረ ሐሳቦች","No autonomous ledger posting or money movement":"ያለ ፈቃድ የሒሳብ መዝገብ ማስገባት ወይም ገንዘብ ማንቀሳቀስ የለም",
+    "Subscription status not connected":"የደንበኝነት ሁኔታ አልተገናኘም","The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the NIWAY API.":"የእቅዶች ዝርዝርና ንጽጽር ከመስመር ውጭ ይታያሉ። የተረጋገጠ እቅድ፣ የእድሳት ቀንና የክፍያ ሁኔታ የንዋይ API ይፈልጋሉ።","Checkout is disabled until a billing provider and verified prices are configured.":"የክፍያ አቅራቢና የተረጋገጡ ዋጋዎች እስኪዋቀሩ ድረስ ክፍያ አይነቃም።","Checkout unavailable until billing is configured.":"የክፍያ ስርዓት እስኪዋቀር ድረስ ግዢ አይገኝም።","Continue to checkout":"ወደ ክፍያ ይቀጥሉ","Cancel renewal":"እድሳት ይሰርዙ","Current subscription:":"የአሁኑ ደንበኝነት:","Status:":"ሁኔታ:","Renewal:":"እድሳት:","No budgets have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም በጀት አልተፈጠረም።","No savings goals have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም የቁጠባ ግብ አልተፈጠረም።","Contribution (ETB)":"መዋጮ (ETB)","Add contribution":"መዋጮ ያክሉ","No target date":"የዒላማ ቀን የለም","Unable to load subscription details.":"የደንበኝነት ዝርዝሮችን መጫን አልተቻለም።"
   });
   Object.assign(translations,{
     "Everything in Free":"ሁሉንም የነፃ እቅድ ባህሪያት","Everything in Business Pro":"ሁሉንም የBusiness Pro ባህሪያት",
@@ -226,17 +226,17 @@ function applyLanguage(language: "am"|"en") {
     "UI preview build":"የቅድመ እይታ ግንባታ","Empty encrypted workspace":"ባዶ የተመሰጠረ የሥራ ቦታ","system setup, not sample transactions":"የስርዓት መነሻ ቅንብር እንጂ የሙከራ ግብይቶች አይደሉም","Do not enter real financial records.":"እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።"
   });
   Object.assign(translations,{
-    "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የይለፍ ቃል","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock MYFIN":"MYFIN ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
+    "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የይለፍ ቃል","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock NIWAY":"ንዋይ ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
     "Add or change photo":"ፎቶ ያክሉ ወይም ይቀይሩ","Remove photo":"ፎቶ ያስወግዱ","PNG, JPG or WebP · maximum 2 MB · stored encrypted on this device":"PNG፣ JPG ወይም WebP · ከ2 MB በታች · በዚህ መሣሪያ ተመስጥሮ ይቀመጣል","Sign in for online services":"ለመስመር ላይ አገልግሎቶች ይግቡ","Local profile saved on this device.":"የአካባቢ መገለጫው በዚህ መሣሪያ ተቀምጧል።","Choose a profile image no larger than 2 MB.":"ከ2 MB ያልበለጠ የመገለጫ ፎቶ ይምረጡ።","Only PNG, JPG and WebP images are supported.":"PNG፣ JPG እና WebP ምስሎች ብቻ ይደገፋሉ።","Your local profile photo was saved securely.":"የአካባቢ መገለጫ ፎቶዎ በደህንነት ተቀምጧል።","Profile photo removed.":"የመገለጫ ፎቶው ተወግዷል。",
     "Member invitations require an online sign-in.":"የአባል ግብዣ የመስመር ላይ መግቢያ ይፈልጋል።","Organization profile saved.":"የድርጅት መገለጫው ተቀምጧል።","Invitation sent.":"ግብዣው ተልኳል።","Unlocking encrypted finance data…":"የተመሰጠረው የፋይናንስ ውሂብ እየተከፈተ ነው…","Opening encrypted workspace…":"የተመሰጠረው የሥራ ቦታ እየተከፈተ ነው…","Reverse":"መልሶ ይመዝግቡ","This creates an immutable correction entry; the original record will remain in the ledger. Continue?":"ይህ የማይለወጥ የማስተካከያ መዝገብ ይፈጥራል፤ የመጀመሪያው መዝገብ በሒሳብ መዝገቡ ውስጥ ይቆያል። ይቀጥሉ?","Correction reversal posted. The original record remains unchanged.":"የማስተካከያ ተቃራኒ መዝገብ ተመዝግቧል። የመጀመሪያው መዝገብ አልተቀየረም።",
-    "Sign in to MYFIN":"ወደ MYFIN ይግቡ","Access your encrypted finance workspace.":"ወደ የተመሰጠረው የፋይናንስ የሥራ ቦታዎ ይግቡ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ይግቡ","Forgot password?":"የይለፍ ቃል ረሱ?","Personal profile":"የግል መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።","Your encrypted local finance records remain on this device. Sign in only to continue this online action.":"የተመሰጠሩ የአካባቢ የፋይናንስ መዝገቦችዎ በዚህ መሣሪያ ላይ ይቆያሉ። ይህን የመስመር ላይ ተግባር ለመቀጠል ብቻ ይግቡ።","Online services are not configured in this build.":"የመስመር ላይ አገልግሎቶች በዚህ ግንባታ አልተዋቀሩም።","The online request could not be completed.":"የመስመር ላይ ጥያቄውን ማጠናቀቅ አልተቻለም።","Enter a display name with at least two characters.":"ቢያንስ ሁለት ፊደላት ያሉትን ስም ያስገቡ።","Load the organization before saving its profile.":"የድርጅት መገለጫውን ከማስቀመጥዎ በፊት ድርጅቱን ያስገቡ።","Load the organization before inviting members.":"አባላትን ከመጋበዝዎ በፊት ድርጅቱን ያስገቡ።","Only MYFIN app transactions can be corrected here.":"እዚህ የMYFIN መተግበሪያ ግብይቶችን ብቻ ማስተካከል ይቻላል።","This transaction already has a posted correction reversal.":"ይህ ግብይት አስቀድሞ የተመዘገበ የማስተካከያ ተቃራኒ መዝገብ አለው።"
+    "Sign in to NIWAY":"ወደ ንዋይ ይግቡ","Access your encrypted finance workspace.":"ወደ የተመሰጠረው የፋይናንስ የሥራ ቦታዎ ይግቡ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ይግቡ","Forgot password?":"የይለፍ ቃል ረሱ?","Personal profile":"የግል መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።","Your encrypted local finance records remain on this device. Sign in only to continue this online action.":"የተመሰጠሩ የአካባቢ የፋይናንስ መዝገቦችዎ በዚህ መሣሪያ ላይ ይቆያሉ። ይህን የመስመር ላይ ተግባር ለመቀጠል ብቻ ይግቡ።","Online services are not configured in this build.":"የመስመር ላይ አገልግሎቶች በዚህ ግንባታ አልተዋቀሩም።","The online request could not be completed.":"የመስመር ላይ ጥያቄውን ማጠናቀቅ አልተቻለም።","Enter a display name with at least two characters.":"ቢያንስ ሁለት ፊደላት ያሉትን ስም ያስገቡ።","Load the organization before saving its profile.":"የድርጅት መገለጫውን ከማስቀመጥዎ በፊት ድርጅቱን ያስገቡ።","Load the organization before inviting members.":"አባላትን ከመጋበዝዎ በፊት ድርጅቱን ያስገቡ።","Only NIWAY app transactions can be corrected here.":"እዚህ የንዋይ መተግበሪያ ግብይቶችን ብቻ ማስተካከል ይቻላል።","This transaction already has a posted correction reversal.":"ይህ ግብይት አስቀድሞ የተመዘገበ የማስተካከያ ተቃራኒ መዝገብ አለው።"
   });
   Object.assign(translations,{
     "Financial reports":"የፋይናንስ ሪፖርቶች","Income and expense comparison":"የገቢና ወጪ ንጽጽር","Transactions by category":"ግብይቶች በምድብ","Security":"ደህንነት","Profile":"መገለጫ","Subscriptions":"ደንበኝነት","About":"ስለ","Lock vault":"ማከማቻ ቆልፍ","Local unlock PIN":"የአካባቢ መክፈቻ ፒን","Set or change a 6–12 digit PIN while the vault is unlocked. Its verifier is protected by an Android Keystore HMAC key and shares the vault's throttling policy.":"ማከማቻው ክፍት ሳለ ከ6–12 አሃዝ ያለውን ፒን ያዘጋጁ ወይም ይቀይሩ። ማረጋገጫው በAndroid Keystore HMAC ቁልፍ ይጠበቃል።",    "Local PIN · 6–12 digits":"የአካባቢ ፒን · 6–12 አሃዞች","Unlock with PIN":"በፒን ይክፈቱ","Use passphrase instead":"በምትክ የይለፍ ሐረግ ይጠቀሙ","New PIN":"አዲስ ፒን","Confirm PIN":"ፒኑን ያረጋግጡ","Save local PIN":"የአካባቢ ፒን ያስቀምጡ","Enable biometric unlock":"በባዮሜትሪክ መክፈቻ ያንቁ","Disable biometric unlock":"በባዮሜትሪክ መክፈቻ ያቦዝኑ","Unlock with fingerprint":"በጣት አሻራ ይክፈቱ","Financial pulse · የፋይናንስ ሁኔታ":"የፋይናንስ ሁኔታ","Category donut":"የወጪ ምድብ ዶናት ገበታ","Income vs expense":"ገቢ ከወጪ ጋር","Monthly cash flow":"ወርሃዊ የገንዘብ ፍሰት","Spending mix · የወጪ ድርሻ":"የወጪ ድርሻ","No expense data yet.":"ገና የወጪ መረጃ የለም።","No posted activity yet.":"ገና የተመዘገበ እንቅስቃሴ የለም።","Income":"ገቢ","Expense":"ወጪ","CATEGORIES":"ምድቦች","Strong biometric authentication is not enrolled or available on this device.":"ጠንካራ ባዮሜትሪክ ማረጋገጫ በዚህ መሣሪያ ላይ አልተመዘገበም ወይም አይገኝም።"
   });
   Object.assign(translations,{
     "Settings":"ቅንብሮች","Security":"ደህንነት","Sign out":"ውጣ","Light":"ብርሃን","Dark":"ጨለማ",
-    "MYFIN protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"MYFIN የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢያዊ ዳታቤዝ ቁልፍን አይተካም።",
+    "NIWAY protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"ንዋይ የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢያዊ ዳታቤዝ ቁልፍን አይተካም።",
     "Set or change a 6–12 digit PIN while the vault is unlocked. Its verifier is protected by an Android Keystore HMAC key and shares the vault's throttling policy.":"ማከማቻው ክፍት ሳለ ከ6–12 አሃዝ ያለውን ፒን ያዘጋጁ ወይም ይቀይሩ። የፒን ማረጋገጫ በAndroid Keystore HMAC ቁልፍ ይጠበቃል።",
     "New PIN":"አዲስ ፒን","Confirm PIN":"ፒኑን ያረጋግጡ","Save local PIN":"የአካባቢ ፒን ያስቀምጡ",
     "Enable biometric unlock":"በባዮሜትሪክ መክፈቻ ያንቁ","Disable biometric unlock":"በባዮሜትሪክ መክፈቻ ያቦዝኑ",
@@ -254,7 +254,7 @@ function applyLanguage(language: "am"|"en") {
   });
   Object.assign(translations,{
     "Language":"ቋንቋ","Registration number":"የምዝገባ ቁጥር","Save organization profile":"የድርጅት መገለጫ ያስቀምጡ",
-    "Close":"ዝጋ","MYFIN splash screen":"የMYFIN መክፈቻ ማያ","MYFIN logo":"የMYFIN አርማ",
+    "Close":"ዝጋ","NIWAY splash screen":"የንዋይ መክፈቻ ማያ","NIWAY logo":"የንዋይ አርማ",
     "LIVE":"ቀጥታ","double-entry ledger":"ድርብ ግቤት የሒሳብ መዝገብ",
     "Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)"
   });
@@ -262,10 +262,10 @@ function applyLanguage(language: "am"|"en") {
     "Every new user starts with a personal account. Register a business separately after signing in.":"እያንዳንዱ አዲስ ተጠቃሚ በግል ሂሳብ ይጀምራል። ከገቡ በኋላ ንግድዎን በተለየ ሂደት ያስመዝግቡ።"
   });
   Object.assign(translations,{
-    "Create your MYFIN account":"የMYFIN መለያዎን ይፍጠሩ","Recover your account":"መለያዎን መልሰው ያግኙ",
+    "Create your NIWAY account":"የንዋይ መለያዎን ይፍጠሩ","Recover your account":"መለያዎን መልሰው ያግኙ",
     "Verify your email":"ኢሜይልዎን ያረጋግጡ","Enter the one-time code sent to your email.":"ወደ ኢሜይልዎ የተላከውን የአንድ ጊዜ ኮድ ያስገቡ።",
     "Complete secure account recovery.":"የመለያዎን ደህንነቱ የተጠበቀ መልሶ ማግኛ ያጠናቅቁ።",
-    "Access your MYFIN financial workspace.":"የMYFIN የፋይናንስ የሥራ ቦታዎን ይክፈቱ።",
+    "Access your NIWAY financial workspace.":"የንዋይ የፋይናንስ የሥራ ቦታዎን ይክፈቱ።",
     "Members":"አባላት","No members are listed.":"ምንም አባላት አልተዘረዘሩም።",
     "owner":"ባለቤት","admin":"አስተዳዳሪ","finance_manager":"የፋይናንስ አስተዳዳሪ","viewer":"ተመልካች"
   });
@@ -284,7 +284,7 @@ function applyLanguage(language: "am"|"en") {
     "Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)","Base currency":"መሠረታዊ ገንዘብ",
     "Business password (10–128 characters)":"የንግድ የይለፍ ቃል (10–128 ቁምፊ)",
     "Confirm business password":"የንግድ የይለፍ ቃል ያረጋግጡ",
-    "Use my personal MYFIN password":"የግል MYFIN የይለፍ ቃሌን ተጠቀም",
+    "Use my personal NIWAY password":"የግል ንዋይ የይለፍ ቃሌን ተጠቀም",
     "Use a separate business password":"የተለየ የንግድ የይለፍ ቃል ተጠቀም",
     "Register business and create encrypted workspace":"ንግድ ይመዝግቡ እና የተመሰጠረ የሥራ ቦታ ይፍጠሩ",
     "Business registration failed.":"የንግድ ምዝገባ አልተሳካም።"
@@ -325,8 +325,8 @@ function applyLanguage(language: "am"|"en") {
     "Category donut":"የምድብ ዶናት ገበታ",
     "Income vs expense":"ገቢ ከወጪ ጋር",
     "Monthly cash flow":"ወርሃዊ የገንዘብ ፍሰት",
-    "Configure your MYFIN workspace and security preferences.":"የMYFIN የሥራ ቦታዎንና የደህንነት ምርጫዎን ያዋቅሩ።",
-    "MYFIN protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"MYFIN የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢ ዳታቤዝ ቁልፍን አይተካም።",
+    "Configure your NIWAY workspace and security preferences.":"የንዋይ የሥራ ቦታዎንና የደህንነት ምርጫዎን ያዋቅሩ።",
+    "NIWAY protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"ንዋይ የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢ ዳታቤዝ ቁልፍን አይተካም።",
     "Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።",
     "Personal profile":"የግል መገለጫ",
     "PNG, JPG or WebP · maximum 2 MB · stored encrypted on this device":"PNG፣ JPG ወይም WebP · ከ2 MB በታች · በዚህ መሣሪያ ተመስጥሮ ይቀመጣል",
@@ -345,17 +345,17 @@ function applyLanguage(language: "am"|"en") {
     "Loading current subscription…":"የአሁኑ ደንበኝነት እየተጫነ ነው…",
     "Available subscription modes":"ያሉ የደንበኝነት አይነቶች",
     "Personal · Business · Enterprise":"የግል · ንግድ · ትልቅ ድርጅት",
-    "MYFIN is an Ethiopia-first financial management platform for individuals, businesses and organizations.":"MYFIN ለግለሰቦች፣ ለንግዶችና ለድርጅቶች የተዘጋጀ ኢትዮጵያን ቅድሚያ የሚሰጥ የፋይናንስ መድረክ ነው።",
+    "NIWAY is an Ethiopia-first financial management platform for individuals, businesses and organizations.":"ንዋይ ለግለሰቦች፣ ለንግዶችና ለድርጅቶች የተዘጋጀ ኢትዮጵያን ቅድሚያ የሚሰጥ የፋይናንስ መድረክ ነው።",
     "It combines encrypted on-device financial records, double-entry accounting, budgeting, savings goals, financial reports and governed organization access.":"በመሣሪያው ላይ የተመሰጠሩ መዝገቦችን፣ ድርብ ግቤት ሒሳብ አያያዝን፣ በጀትን፣ የቁጠባ ግቦችን፣ ሪፖርቶችንና የተቆጣጠረ የድርጅት መዳረሻን ያጣምራል።",
     "Product":"ምርት",
     "Application package":"የመተግበሪያ ጥቅል",
     "Data protection":"የውሂብ ጥበቃ",
     "Privacy and security":"ግላዊነትና ደህንነት",
-    "Financial records are encrypted on the Android device. Account identity and organization access are verified by the MYFIN API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በMYFIN API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።",
+    "Financial records are encrypted on the Android device. Account identity and organization access are verified by the NIWAY API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በንዋይ API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።",
     "Back to profile":"ወደ መገለጫ ተመለስ"
   });
   Object.assign(translations,{
-    "MYFIN — የገንዘብ አስተዳደር":"MYFIN — የገንዘብ አስተዳደር",
+    "ንዋይ — የገንዘብ አስተዳደር":"ንዋይ — የገንዘብ አስተዳደር",
     "UI preview build · Empty encrypted workspace. The listed chart-of-accounts entries are system setup, not sample transactions. Do not enter real financial records. · የቅድመ እይታ ግንባታ ነው፤ የሒሳብ መዝገቦቹ መነሻ የሂሳብ መዋቅር ናቸው።":"የቅድመ እይታ ስሪት ነው። የታዩት የሂሳብ መዋቅሮች የስርዓት መነሻ ቅንብሮች ናቸው እንጂ የሙከራ ግብይቶች አይደሉም። እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።",
     "Financial pulse · የፋይናንስ ሁኔታ":"የፋይናንስ ሁኔታ",
     "Spending mix · የወጪ ድርሻ":"የወጪ ድርሻ",
@@ -399,7 +399,7 @@ function applyLanguage(language: "am"|"en") {
     "The selected business workspace is no longer available.":"የተመረጠው የንግድ የሥራ ቦታ አሁን አይገኝም።",
     "Use a business-specific password between 10 and 128 characters.":"ከ10 እስከ 128 ቁምፊዎች ያሉትን የንግድ ልዩ የይለፍ ቃል ይጠቀሙ።",
     "Choose a valid business password mode.":"ትክክለኛ የንግድ መክፈቻ ዘዴ ይምረጡ።",
-    "This business uses the personal MYFIN password.":"ይህ ንግድ የግል MYFIN የይለፍ ቃልን ይጠቀማል።",
+    "This business uses the personal NIWAY password.":"ይህ ንግድ የግል ንዋይ የይለፍ ቃልን ይጠቀማል።",
     "Business password policy does not match the local registry. Data was not changed.":"የንግድ የይለፍ ቃል ፖሊሲው ከአካባቢያዊ መዝገቡ ጋር አይዛመድም። ውሂቡ አልተቀየረም።",
     "Business finance ledger is missing its registered entity. The database was not reinitialized.":"የንግድ የሒሳብ መዝገብ የተመዘገበው አካል የለውም። ዳታቤዙ እንደገና አልተጀመረም።"
   });
@@ -429,7 +429,7 @@ function applyLanguage(language: "am"|"en") {
     "No members are listed.": "ምንም አባላት አልተዘረዘሩም።",
     "Members": "አባላት",
     "Subscription status not connected": "የደንበኝነት ሁኔታ አልተገናኘም",
-    "The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.": "ከላይ ያለው የእቅድ ዝርዝርና ንጽጽር ከመስመር ውጭ ይገኛሉ። በአገልጋይ የተረጋገጠ እቅድ፣ የእድሳት ቀንና የክፍያ ሁኔታ የMYFIN API ያስፈልጋቸዋል።",
+    "The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the NIWAY API.": "ከላይ ያለው የእቅድ ዝርዝርና ንጽጽር ከመስመር ውጭ ይገኛሉ። በአገልጋይ የተረጋገጠ እቅድ፣ የእድሳት ቀንና የክፍያ ሁኔታ የንዋይ API ያስፈልጋቸዋል።",
     "Current subscription:": "የአሁኑ ደንበኝነት፦",
     "Status:": "ሁኔታ፦",
     "Renewal:": "እድሳት፦",
@@ -487,24 +487,24 @@ function applyLanguage(language: "am"|"en") {
     "Unlocking…": "በመክፈት ላይ…",
     "Unlocking encrypted finance data…": "የተመሰጠረውን የፋይናንስ ውሂብ በመክፈት ላይ…",
     "Opening encrypted workspace…": "የተመሰጠረውን የሥራ ቦታ በመክፈት ላይ…",
-    "Unable to unlock MYFIN.": "MYFIN መክፈት አልተቻለም።",
+    "Unable to unlock NIWAY.": "ንዋይ መክፈት አልተቻለም።",
     "Email verification failed.": "የኢሜይል ማረጋገጫው አልተሳካም።",
     "Registration failed.": "ምዝገባው አልተሳካም።",
     "Recovery request failed.": "የመልሶ ማግኛ ጥያቄው አልተሳካም።",
     "Password reset completed. Sign in with your new password. Your encrypted local database key is unchanged.": "የይለፍ ቃሉ ተቀይሯል። በአዲሱ የይለፍ ቃል ይግቡ። የአካባቢው የተመሰጠረ ዳታቤዝ ቁልፍ አልተቀየረም።",
     "Account recovery failed.": "የመለያ መልሶ ማግኛው አልተሳካም።",
     "Local owner enrollment failed.": "የአካባቢ ባለቤት ምዝገባው አልተሳካም።",
-    "Unable to unlock MYFIN with PIN.": "MYFIN በPIN መክፈት አልተቻለም።",
+    "Unable to unlock NIWAY with PIN.": "ንዋይ በPIN መክፈት አልተቻለም።",
     "Biometric unlock failed. Use your PIN or password.": "በባዮሜትሪክ መክፈት አልተሳካም። PIN ወይም የይለፍ ሐረግዎን ይጠቀሙ።",
     "Biometric settings could not be changed.": "የባዮሜትሪክ ቅንብሮችን መቀየር አልተቻለም።",
     "Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.": "ጠንካራ ባዮሜትሪክ ማረጋገጫ አይገኝም። መጀመሪያ በAndroid ቅንብሮች የሚደገፍ የጣት አሻራ ያስመዝግቡ።",
-    "MYFIN authentication requires the native Android application.": "የMYFIN ማረጋገጫ ተወላጅ የAndroid መተግበሪያን ይፈልጋል።",
-    "MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.": "በዚህ ስሪት የMYFIN ደህንነቱ የተጠበቀ API አድራሻ አልተዋቀረም። የምርት API እስኪዋቀር ድረስ መግባትና መመዝገብ ተዘግቷል።",
-    "Unable to verify the saved MYFIN session.": "የተቀመጠውን የMYFIN ክፍለ ጊዜ ማረጋገጥ አልተቻለም።",
+    "NIWAY authentication requires the native Android application.": "የንዋይ ማረጋገጫ ተወላጅ የAndroid መተግበሪያን ይፈልጋል።",
+    "NIWAY secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.": "በዚህ ስሪት የንዋይ ደህንነቱ የተጠበቀ API አድራሻ አልተዋቀረም። የምርት API እስኪዋቀር ድረስ መግባትና መመዝገብ ተዘግቷል።",
+    "Unable to verify the saved NIWAY session.": "የተቀመጠውን የንዋይ ክፍለ ጊዜ ማረጋገጥ አልተቻለም።",
     "The local-first Android build requires the native Android platform.": "የአካባቢ-ቅድሚያ Android ስሪት ተወላጅ የAndroid መድረክን ይፈልጋል።",
     "The native owner vault did not confirm an unlocked session.": "ተወላጅ የባለቤት ማከማቻው የተከፈተ ክፍለ ጊዜ አላረጋገጠም።",
     "The encrypted local finance workspace did not reach the ready state.": "የተመሰጠረው የአካባቢ የፋይናንስ የሥራ ቦታ ዝግጁ ሁኔታ ላይ አልደረሰም።",
-    "Unlock MYFIN before opening the encrypted finance database.": "የተመሰጠረውን የፋይናንስ ዳታቤዝ ከመክፈትዎ በፊት MYFIN ይክፈቱ።",
+    "Unlock NIWAY before opening the encrypted finance database.": "የተመሰጠረውን የፋይናንስ ዳታቤዝ ከመክፈትዎ በፊት ንዋይ ይክፈቱ።",
     "Encrypted settings storage is not ready.": "የተመሰጠረው የቅንብሮች ማከማቻ ገና ዝግጁ አይደለም።",
     "Enter a valid Ethiopian date as YYYY-MM-DD.": "ትክክለኛ የኢትዮጵያ ቀንን በYYYY-MM-DD ቅርጸት ያስገቡ።",
     "Enter a valid Gregorian date.": "ትክክለኛ የግሪጎሪያን ቀን ያስገቡ።",
@@ -514,13 +514,13 @@ function applyLanguage(language: "am"|"en") {
     "Locked · Encrypted local vault": "ተቆልፏል · የተመሰጠረ የአካባቢ ማከማቻ"
   });
   Object.assign(translations,{
-    "First name": "የመጀመሪያ ስም","Father name":"የአባት ስም","Last name":"የአያት ስም","Email · ኢሜይል":"ኢሜይል","Phone number · ስልክ ቁጥር":"ስልክ ቁጥር","Sex · ፆታ":"ፆታ","Birth date calendar":"የልደት ቀን አቆጣጠር","Year · ዓመት":"ዓመት","Month · ወር":"ወር","Day · ቀን":"ቀን","Password · የይለፍ ቃል":"የይለፍ ቃል","Confirm password · የይለፍ ቃል ያረጋግጡ":"የይለፍ ቃል ያረጋግጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","Manage personal and business workspaces separately.":"የግልና የንግድ የሥራ ቦታዎችን በተለያየ መንገድ ያስተዳድሩ።","Your financial database is encrypted on this device.":"የፋይናንስ ዳታቤዝዎ በዚህ መሣሪያ ላይ ተመስጥሯል።","Track daily to annual performance and long-term goals.":"ከዕለታዊ እስከ ዓመታዊ አፈጻጸምና የረጅም ጊዜ ግቦችን ይከታተሉ።","Export encrypted backups and restore them with your recovery key.":"የተመሰጠሩ ቅጂዎችን ያውጡ እና በመመለሻ ቁልፍዎ ይመልሱ።","Continue to registration · ወደ ምዝገባ ይቀጥሉ":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial · ትምህርቱን ዝለል":"ትምህርቱን ዝለል","Daily":"በየቀኑ","Weekly":"በየሳምንቱ","Monthly":"በየወሩ","Quarterly":"በየሩብ ዓመቱ","Annual":"በየዓመቱ","Reporting period":"የሪፖርት ጊዜ","Five-year strategic plan · የአምስት ዓመት ስትራቴጂክ ዕቅድ":"የአምስት ዓመት ስትራቴጂክ ዕቅድ","Save five-year plan":"የአምስት ዓመት ዕቅድ ያስቀምጡ","Record daily practice":"የዕለት ተዕለት ልምምድ ይመዝግቡ","Profile & app management":"መገለጫና የመተግበሪያ አስተዳደር","Connected applications · የተገናኙ መተግበሪያዎች":"የተገናኙ መተግበሪያዎች","Lock MYFIN":"MYFIN ቆልፍ",
+    "First name": "የመጀመሪያ ስም","Father name":"የአባት ስም","Last name":"የአያት ስም","Email · ኢሜይል":"ኢሜይል","Phone number · ስልክ ቁጥር":"ስልክ ቁጥር","Sex · ፆታ":"ፆታ","Birth date calendar":"የልደት ቀን አቆጣጠር","Year · ዓመት":"ዓመት","Month · ወር":"ወር","Day · ቀን":"ቀን","Password · የይለፍ ቃል":"የይለፍ ቃል","Confirm password · የይለፍ ቃል ያረጋግጡ":"የይለፍ ቃል ያረጋግጡ","Welcome to NIWAY":"እንኳን ወደ ንዋይ በደህና መጡ","Manage personal and business workspaces separately.":"የግልና የንግድ የሥራ ቦታዎችን በተለያየ መንገድ ያስተዳድሩ።","Your financial database is encrypted on this device.":"የፋይናንስ ዳታቤዝዎ በዚህ መሣሪያ ላይ ተመስጥሯል።","Track daily to annual performance and long-term goals.":"ከዕለታዊ እስከ ዓመታዊ አፈጻጸምና የረጅም ጊዜ ግቦችን ይከታተሉ።","Export encrypted backups and restore them with your recovery key.":"የተመሰጠሩ ቅጂዎችን ያውጡ እና በመመለሻ ቁልፍዎ ይመልሱ።","Continue to registration · ወደ ምዝገባ ይቀጥሉ":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial · ትምህርቱን ዝለል":"ትምህርቱን ዝለል","Daily":"በየቀኑ","Weekly":"በየሳምንቱ","Monthly":"በየወሩ","Quarterly":"በየሩብ ዓመቱ","Annual":"በየዓመቱ","Reporting period":"የሪፖርት ጊዜ","Five-year strategic plan · የአምስት ዓመት ስትራቴጂክ ዕቅድ":"የአምስት ዓመት ስትራቴጂክ ዕቅድ","Save five-year plan":"የአምስት ዓመት ዕቅድ ያስቀምጡ","Record daily practice":"የዕለት ተዕለት ልምምድ ይመዝግቡ","Profile & app management":"መገለጫና የመተግበሪያ አስተዳደር","Connected applications · የተገናኙ መተግበሪያዎች":"የተገናኙ መተግበሪያዎች","Lock NIWAY":"ንዋይ ቆልፍ",
   });
   Object.assign(translations,{
-    "WELCOME TO MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","እንኳን ወደ MYFIN በደህና መጡ":"Welcome to MYFIN",
+    "WELCOME TO NIWAY":"እንኳን ወደ ንዋይ በደህና መጡ","እንኳን ወደ ንዋይ በደህና መጡ":"Welcome to NIWAY",
     "Choose your language · ቋንቋ ይምረጡ":"ቋንቋ ይምረጡ","First name · የመጀመሪያ ስም":"የመጀመሪያ ስም","Father name · የአባት ስም":"የአባት ስም","Last name · የአያት ስም":"የአያት ስም",
     "Choose · ይምረጡ":"ይምረጡ","Female · ሴት":"ሴት","Male · ወንድ":"ወንድ","Other · ሌላ":"ሌላ","Prefer not to say · መግለጽ አልፈልግም":"መግለጽ አልፈልግም",
-    "This local password protects your encrypted MYFIN database. It is not sent to a server and cannot be recovered by MYFIN.":"ይህ የይለፍ ቃል የተመሰጠረውን MYFIN ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ MYFIN ሊያገግመውም አይችልም።",
+    "This local password protects your encrypted NIWAY database. It is not sent to a server and cannot be recovered by NIWAY.":"ይህ የይለፍ ቃል የተመሰጠረውን ንዋይ ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ ንዋይ ሊያገግመውም አይችልም።",
     "Daily · በየቀኑ":"በየቀኑ","Weekly · በየሳምንቱ":"በየሳምንቱ","Monthly · በየወሩ":"በየወሩ","Quarterly · በየሩብ ዓመቱ":"በየሩብ ዓመቱ","Annual · በየዓመቱ":"በየዓመቱ",
     "Calendar":"የቀን አቆጣጠር","Plan date calendar · የዕቅድ ቀን አቆጣጠር":"የዕቅድ ቀን አቆጣጠር","Enter dates as YYYY-MM-DD in the selected calendar. Stored financial dates remain canonical Gregorian.":"ቀኖችን በተመረጠው አቆጣጠር YYYY-MM-DD ቅርጽ ያስገቡ። የፋይናንስ ቀኖች በግሪጎሪያን መሠረት ይቀመጣሉ።","Start date · መጀመሪያ":"መጀመሪያ ቀን","End date · መጨረሻ":"መጨረሻ ቀን","Strategic calendar display · የስትራቴጂ ቀን አቆጣጠር":"የስትራቴጂ ቀን አቆጣጠር","Strategic review cadence · የግምገማ ዑደት":"የስትራቴጂ ግምገማ ዑደት","Current Ethiopian month":"የአሁኑ የኢትዮጵያ ወር","Plan title":"የዕቅድ ርዕስ","Start date · G.C.":"የመጀመሪያ ቀን · ግ.አ.","End date · G.C.":"የመጨረሻ ቀን · ግ.አ.",
     "First measurable objective":"የመጀመሪያ መለኪያ ያለው ግብ","Baseline":"መነሻ መጠን","Five-year target":"የአምስት ዓመት ዒላማ","Current measured result":"የአሁኑ የተለካ ውጤት","Update strategic progress":"የስትራቴጂ እድገትን አዘምን",
@@ -545,10 +545,10 @@ function applyLanguage(language: "am"|"en") {
     "Create backup decryption key (12+ characters)":"የቅጂ መፍቻ ቁልፍ ይፍጠሩ (12+ ቁምፊዎች)",
     "Confirm backup decryption key":"የቅጂ መፍቻ ቁልፉን ያረጋግጡ",
     "Export encrypted personal database":"የተመሰጠረ የግል ዳታቤዝ ያውጡ",
-    "Export the encrypted personal ledger with a separate key. MYFIN never stores the key; keep it separately.":"የተመሰጠረውን የግል መዝገብ በተለየ ቁልፍ ያውጡ። MYFIN ቁልፉን አያስቀምጥም፤ በተለየ ቦታ ያስቀምጡት።",
-    "Backup keys are never stored by MYFIN. Keep your key separately; it is required for restore.":"MYFIN የቅጂ ቁልፎችን አያስቀምጥም። ቁልፍዎን በተለየ ቦታ ያስቀምጡ።"
+    "Export the encrypted personal ledger with a separate key. NIWAY never stores the key; keep it separately.":"የተመሰጠረውን የግል መዝገብ በተለየ ቁልፍ ያውጡ። ንዋይ ቁልፉን አያስቀምጥም፤ በተለየ ቦታ ያስቀምጡት።",
+    "Backup keys are never stored by NIWAY. Keep your key separately; it is required for restore.":"ንዋይ የቅጂ ቁልፎችን አያስቀምጥም። ቁልፍዎን በተለየ ቦታ ያስቀምጡ።"
   });
-  Object.assign(translations,{"Selected MYFIN backup file has an invalid size.":"የተመረጠው የMYFIN ቅጂ ፋይል መጠን ትክክል አይደለም።","Enter the backup decryption key (12–128 characters).":"የቅጂ መፍቻ ቁልፍን (12–128 ቁምፊዎች) ያስገቡ።","This backup belongs to a different MYFIN workspace.":"ይህ ቅጂ የሌላ MYFIN የሥራ ቦታ ነው።","Encrypted personal workspace restored and verified.":"የተመሰጠረው የግል የሥራ ቦታ ተመልሶ ተረጋግጧል።","Use a backup key between 12 and 128 characters.":"ከ12 እስከ 128 ቁምፊዎች ያሉትን የቅጂ ቁልፍ ይጠቀሙ።","The backup keys do not match.":"የቅጂ ቁልፎቹ አይዛመዱም።","Creating authenticated encrypted backup…":"በማረጋገጫ የተጠበቀ ቅጂ በመፍጠር ላይ…","Encrypted MYFIN backup exported.":"የተመሰጠረው MYFIN ቅጂ ወጥቷል።","Encrypted backup export failed.":"የተመሰጠረ ቅጂ ማውጣት አልተሳካም።"});
+  Object.assign(translations,{"Selected NIWAY backup file has an invalid size.":"የተመረጠው የንዋይ ቅጂ ፋይል መጠን ትክክል አይደለም።","Enter the backup decryption key (12–128 characters).":"የቅጂ መፍቻ ቁልፍን (12–128 ቁምፊዎች) ያስገቡ።","This backup belongs to a different NIWAY workspace.":"ይህ ቅጂ የሌላ ንዋይ የሥራ ቦታ ነው።","Encrypted personal workspace restored and verified.":"የተመሰጠረው የግል የሥራ ቦታ ተመልሶ ተረጋግጧል።","Use a backup key between 12 and 128 characters.":"ከ12 እስከ 128 ቁምፊዎች ያሉትን የቅጂ ቁልፍ ይጠቀሙ።","The backup keys do not match.":"የቅጂ ቁልፎቹ አይዛመዱም።","Creating authenticated encrypted backup…":"በማረጋገጫ የተጠበቀ ቅጂ በመፍጠር ላይ…","Encrypted NIWAY backup exported.":"የተመሰጠረው ንዋይ ቅጂ ወጥቷል።","Encrypted backup export failed.":"የተመሰጠረ ቅጂ ማውጣት አልተሳካም።"});
   Object.assign(translations,{"Create backup decryption key (12+ characters)":"የቅጂ መፍቻ ቁልፍ ይፍጠሩ (12+ ቁምፊዎች)"});
   Object.assign(translations,{
     "Your finances. In focus.":"ፋይናንስዎን በግልጽነት ይቆጣጠሩ።","Secure · Local-first · Clear":"ደህንነቱ የተጠበቀ · በመሣሪያዎ ላይ · ግልጽ",
@@ -557,25 +557,25 @@ function applyLanguage(language: "am"|"en") {
     "03 · Personal and business workspaces":"03 · የግል እና የንግድ የሥራ ቦታዎች","Keep personal and each business ledger separate. Switch workspaces from the header when needed.":"የግል እና የእያንዳንዱን ንግድ መዝገብ ለይተው ይያዙ። ሲያስፈልግ ከራስጌው የሥራ ቦታ ይቀይሩ።",
     "04 · Reports and planning":"04 · ሪፖርቶች እና ዕቅድ","Choose E.C. or G.C., review a reporting period, and export a CSV report for your records.":"የኢትዮጵያ ወይም የግሪጎሪያን አቆጣጠር ይምረጡ፤ የሪፖርት ጊዜን ይመርምሩ እና CSV ሪፖርት ያውጡ።",
     "05 · Privacy and recovery":"05 · ግላዊነት እና መልሶ ማግኛ","Your local financial data is encrypted. Keep your recovery key safe and export encrypted backups regularly.":"የአካባቢያዊ የፋይናንስ ውሂብዎ ተመስጥሯል። የመመለሻ ቁልፍዎን ደህንነቱ በተጠበቀ ቦታ ያስቀምጡ።",
-    "Step":"ደረጃ","of":"ከ","Previous lesson":"ያለፈው ትምህርት","Next lesson":"ቀጣይ ትምህርት","Continue to registration":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial":"ትምህርቱን ዝለል","Replay MYFIN tutorial":"የMYFIN ትምህርትን እንደገና ይመልከቱ",
+    "Step":"ደረጃ","of":"ከ","Previous lesson":"ያለፈው ትምህርት","Next lesson":"ቀጣይ ትምህርት","Continue to registration":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial":"ትምህርቱን ዝለል","Replay NIWAY tutorial":"የንዋይ ትምህርትን እንደገና ይመልከቱ",
     "Export CSV report":"የCSV ሪፖርት ያውጡ","Print / Save PDF":"ያትሙ / PDF ያስቀምጡ","Report exported.":"ሪፖርቱ ወጥቷል።","Report export failed.":"ሪፖርቱን ማውጣት አልተሳካም።","No report records are available for this period.":"በዚህ ጊዜ ውስጥ የሪፖርት መዝገቦች የሉም።",
-    "Transaction details":"የግብይት ዝርዝር","Transaction type":"የግብይት ዓይነት","Amount":"መጠን","Effective date":"የግብይት ቀን","Recorded at":"የተመዘገበበት ጊዜ","Account":"ሂሳብ","Category":"ምድብ","Description":"ማብራሪያ","Status":"ሁኔታ","Posted":"ተመዝግቧል","Reversed":"ተመልሷል","Back to transactions":"ወደ ግብይቶች ተመለስ","Welcome back":"እንኳን ደህና መጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ"
+    "Transaction details":"የግብይት ዝርዝር","Transaction type":"የግብይት ዓይነት","Amount":"መጠን","Effective date":"የግብይት ቀን","Recorded at":"የተመዘገበበት ጊዜ","Account":"ሂሳብ","Category":"ምድብ","Description":"ማብራሪያ","Status":"ሁኔታ","Posted":"ተመዝግቧል","Reversed":"ተመልሷል","Back to transactions":"ወደ ግብይቶች ተመለስ","Welcome back":"እንኳን ደህና መጡ","Welcome to NIWAY":"እንኳን ወደ ንዋይ በደህና መጡ"
   });
   Object.assign(translations,{
-    "Move existing MYFIN data to NIWAY":"ያለውን የMYFIN ውሂብ ወደ NIWAY ያስተላልፉ",
-    "Create one authenticated bundle containing your personal ledger and every registered business ledger. Unlock each business vault before exporting if it uses a separate password. This export does not remove or modify MYFIN data.":"የግል እና ሁሉንም የተመዘገቡ የንግድ መዝገቦች የያዘ በማረጋገጫ የተጠበቀ ጥቅል ይፍጠሩ። የተለየ የይለፍ ቃል የሚጠይቅ የንግድ ማከማቻ ካለ ከማውጣትዎ በፊት ይክፈቱት። ይህ ማውጣት MYFIN ውሂብን አያስወግድም ወይም አይቀይርም።",
+    "Move existing NIWAY data to NIWAY":"ያለውን የንዋይ ውሂብ ወደ ንዋይ ያስተላልፉ",
+    "Create one authenticated bundle containing your personal ledger and every registered business ledger. Unlock each business vault before exporting if it uses a separate password. This export does not remove or modify NIWAY data.":"የግል እና ሁሉንም የተመዘገቡ የንግድ መዝገቦች የያዘ በማረጋገጫ የተጠበቀ ጥቅል ይፍጠሩ። የተለየ የይለፍ ቃል የሚጠይቅ የንግድ ማከማቻ ካለ ከማውጣትዎ በፊት ይክፈቱት። ይህ ማውጣት ንዋይ ውሂብን አያስወግድም ወይም አይቀይርም።",
     "Confirm migration passphrase":"የማስተላለፊያ የይለፍ ሐረጉን ያረጋግጡ",
     "Keep the passphrase separately. It is not stored by either application.":"የይለፍ ሐረጉን በተለየ ቦታ ያስቀምጡ። በሁለቱም መተግበሪያዎች አይቀመጥም።",
-    "Import a V1 personal backup or a V2 bundle containing personal and business workspaces before a new finance database is created. Your old MYFIN installation remains unchanged.":"አዲስ ዳታቤዝ ከመፈጠሩ በፊት የV1 የግል ቅጂ ወይም የግልና የንግድ ውሂብ የያዘ የV2 ጥቅል ያስገቡ። የድሮው MYFIN መተግበሪያ አይቀየርም።",
+    "Import a V1 personal backup or a V2 bundle containing personal and business workspaces before a new finance database is created. Your old NIWAY installation remains unchanged.":"አዲስ ዳታቤዝ ከመፈጠሩ በፊት የV1 የግል ቅጂ ወይም የግልና የንግድ ውሂብ የያዘ የV2 ጥቅል ያስገቡ። የድሮው ንዋይ መተግበሪያ አይቀየርም።",
     "Migration passphrase · 12+ characters":"የማስተላለፊያ የይለፍ ሐረግ · 12+ ቁምፊዎች",
     "Choose encrypted migration bundle":"የተመሰጠረ የማስተላለፊያ ጥቅል ይምረጡ",
     "Continue without importing":"ሳያስገቡ ይቀጥሉ",
     "Discard incomplete staged import":"ያልተጠናቀቀውን የማስተላለፊያ ማዘጋጃ ይሰርዙ",
-    "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.":"ያለውን የተመሰጠረ MYFIN ውሂብ ያስገቡ ወይም አዲስ የNIWAY የሥራ ቦታ መጀመርዎን ይምረጡ።",
+    "Import your existing encrypted NIWAY data, or explicitly choose a fresh NIWAY workspace.":"ያለውን የተመሰጠረ ንዋይ ውሂብ ያስገቡ ወይም አዲስ የንዋይ የሥራ ቦታ መጀመርዎን ይምረጡ።",
     "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely.":"ቀደም ሲል የተጀመረው ማስገባት ተቋርጧል። ለመቀጠል ያንኑ የተመሰጠረ ጥቅል መርጠው የይለፍ ሐረጉን ያስገቡ።",
     "No new finance database will be created until you choose how to continue.":"እንዴት መቀጠል እንደሚፈልጉ እስኪመርጡ ድረስ አዲስ ዳታቤዝ አይፈጠርም።",
-    "NIWAY encrypted migration export":"የNIWAY የተመሰጠረ የውሂብ ማስተላለፊያ",
-    "Export complete NIWAY migration bundle":"ሙሉ የNIWAY የማስተላለፊያ ጥቅል ያውጡ"
+    "NIWAY encrypted migration export":"የንዋይ የተመሰጠረ የውሂብ ማስተላለፊያ",
+    "Export complete NIWAY migration bundle":"ሙሉ የንዋይ የማስተላለፊያ ጥቅል ያውጡ"
   });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
@@ -670,7 +670,7 @@ function bytesToBase64(bytes:Uint8Array):string {
 }
 async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   if(!state.ready)throw new Error("Encrypted finance storage is not ready.");
-  if(!Capacitor.isNativePlatform())throw new Error("The Android Save dialog is available in the installed MYFIN app.");
+  if(!Capacitor.isNativePlatform())throw new Error("The Android Save dialog is available in the installed NIWAY app.");
   const period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual";
   const calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN";
   const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
@@ -686,7 +686,7 @@ async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   const goals=state.budgetService?await state.budgetService.listSavingsGoals(state.entity):[];
   const generatedAt=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Addis_Ababa",dateStyle:"medium",timeStyle:"medium"}).format(new Date());
   const report={
-    title:"MYFIN Financial Report",
+    title:"NIWAY Financial Report",
     workspace:state.entity==="personal"?"Personal":"Business",
     period:range.label,calendar:calendar==="ETHIOPIAN"?"Ethiopian Calendar (E.C.)":"Gregorian Calendar (G.C.)",
     start:range.start,end:range.end,generatedAt,currency:entries[0]?.currency??"ETB",
@@ -780,7 +780,7 @@ function render() {
   const etbSummary = state.financialSummary.find(item=>item.currency==="ETB");
   $("balance").textContent = money(etbSummary?.netWorthMinor ?? "0");
   const welcomeName=$<HTMLInputElement>("profileName").value.trim();
-  $("dashboardWelcome").textContent=$<HTMLSelectElement>("language").value==="en"?(welcomeName?"Welcome back, "+welcomeName:"Welcome to MYFIN"):(welcomeName?welcomeName+"፣ እንኳን ደህና መጡ":"እንኳን ወደ MYFIN በደህና መጡ");
+  $("dashboardWelcome").textContent=$<HTMLSelectElement>("language").value==="en"?(welcomeName?"Welcome back, "+welcomeName:"Welcome to NIWAY"):(welcomeName?welcomeName+"፣ እንኳን ደህና መጡ":"እንኳን ወደ ንዋይ በደህና መጡ");
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
@@ -874,7 +874,7 @@ async function boot() {
       }
     }
     startupStage = "ANDROID_PLATFORM_CHECK";
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የንዋይ የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     startupStage = "SQLCIPHER_DATABASE_OPEN_AND_KEY_VERIFY";
     const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : LOCAL_PERSONAL_DATABASE, encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
@@ -994,8 +994,8 @@ function authView(view: "login"|"register"|"recovery"|"verify"|"recoveryComplete
   for (const id of Object.values(forms)) $(id).hidden=true;
   $(forms[view]!).hidden=false;
   document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(x=>x.classList.toggle("selected",x.dataset.authView===view));
-  $("authTitle").textContent = localize(view==="register"?"Create your MYFIN account":view==="recovery"||view==="recoveryComplete"?"Recover your account":view==="verify"?"Verify your email":"Sign in to MYFIN");
-  $("authIntro").textContent = localize(view==="verify"?"Enter the one-time code sent to your email.":view.startsWith("recovery")?"Complete secure account recovery.":"Access your MYFIN financial workspace.");
+  $("authTitle").textContent = localize(view==="register"?"Create your NIWAY account":view==="recovery"||view==="recoveryComplete"?"Recover your account":view==="verify"?"Verify your email":"Sign in to NIWAY");
+  $("authIntro").textContent = localize(view==="verify"?"Enter the one-time code sent to your email.":view.startsWith("recovery")?"Complete secure account recovery.":"Access your NIWAY financial workspace.");
 }
 function apiMessage<T>(result: {ok:true;data:T}|{ok:false;error:{code?:string;message:string}}): T {
   if(!result.ok){const error=new Error(result.error.message) as Error & {code?:string};error.code=result.error.code;throw error;}
@@ -1146,7 +1146,7 @@ function renderSubscriptionCatalog() {
 }
 async function loadSubscriptions() {
   renderSubscriptionCatalog();
-  if(!apiClient){$("currentSubscription").innerHTML="<b>Subscription status not connected</b><p>The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.</p>";applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");return;}
+  if(!apiClient){$("currentSubscription").innerHTML="<b>Subscription status not connected</b><p>The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the NIWAY API.</p>";applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");return;}
   try {
     const current=apiMessage(await apiClient.getSubscription());
     $("currentSubscription").innerHTML="<b>Current subscription: "+escapeHtml(current.mode.replaceAll("_"," ").toUpperCase())+"</b><p>Status: "+escapeHtml(current.status)+"</p><p>Renewal: "+escapeHtml(current.renewsAt??"Not scheduled")+"</p><ul>"+current.entitlements.map(item=>"<li>"+escapeHtml(item.key)+": "+(item.enabled?"Enabled":"Disabled")+" · "+item.used+"/"+(item.limit??"Unlimited")+"</li>").join("")+"</ul>"+(current.mode!=="free"&&current.status==="active"?"<button data-cancel-subscription>Cancel renewal</button>":"");
@@ -1162,19 +1162,19 @@ function wireEvents() {
   $("onboardingBack").addEventListener("click",()=>{tutorialStepIndex=Math.max(0,tutorialStepIndex-1);renderTutorialStep();});
   $("onboardingSkip").addEventListener("click",completeTutorial);
   $("replayTutorial").addEventListener("click",()=>showWelcomeTutorial(true));
-  $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
+  $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted NIWAY backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
   $("niwayImportBundle").addEventListener("click",async()=>{
     const passphrase=$<HTMLInputElement>("niwayMigrationPassphrase").value;let selected:{importId:string;bytes:number;serialized:string}|null=null;
     const button=$<HTMLButtonElement>("niwayImportBundle");button.disabled=true;
     try{
       if(passphrase.length<12||passphrase.length>1024)throw new Error("Enter the migration passphrase (12–1024 characters).");
-      $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old MYFIN installation will not be modified.";
+      $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old NIWAY installation will not be modified.";
       selected=await niwayMigrationBridge.selectBundle();
       if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await emitNativeSmokeMarker("NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS");
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
       const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge,async(database)=>{
-        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&selectedHeader.magic!=="MYFIN-ENCRYPTED-BACKUP"&&database.startsWith("myfin_business_")){
+        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&selectedHeader.magic!=="NIWAY-ENCRYPTED-BACKUP"&&database.startsWith("myfin_business_")){
           let injected=false;try{injected=localStorage.getItem("niway:acceptance:v2-interruption-injected")==="1";}catch{/* no persisted injection marker */}
           if(!injected){
             try{localStorage.setItem("niway:acceptance:v2-interruption-injected","1");}catch{/* process restart remains the controlling evidence */}
@@ -1184,7 +1184,7 @@ function wireEvents() {
           }
         }
       });
-      const isV1=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP";
+      const isV1=selectedHeader.magic==="NIWAY-ENCRYPTED-BACKUP";
       const result=isV1
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);
@@ -1210,7 +1210,7 @@ function wireEvents() {
   $("niwayAbortMigration").addEventListener("click",async()=>{
     const journal=await niwayMigrationBridge.getJournal();
     if(!journal?.bundleId||journal.status!=="IMPORTING")return;
-    if(!window.confirm("Discard the incomplete NIWAY staging area? The old MYFIN installation is not affected."))return;
+    if(!window.confirm("Discard the incomplete NIWAY staging area? The old NIWAY installation is not affected."))return;
     try{await niwayMigrationBridge.abortMigration(journal.bundleId);$("niwayAbortMigration").hidden=true;$("niwayMigrationStatus").textContent="Incomplete NIWAY staging was removed. You may select a bundle again or continue fresh.";}
     catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"Unable to discard incomplete staging.";}
   });
@@ -1228,7 +1228,7 @@ function wireEvents() {
       const serialized=await new NiwayMigrationService(niwayMigrationBridge).exportBundle(passphrase);
       $("niwayExportStatus").textContent="Bundle encrypted. Choose a secure destination in Android Files…";
       const result=await niwayMigrationBridge.exportBundleToSaf(serialized);
-      $("niwayExportStatus").textContent="Complete encrypted migration bundle exported · "+Math.ceil(result.bytes/1024)+" KB. Your MYFIN data remains unchanged.";
+      $("niwayExportStatus").textContent="Complete encrypted migration bundle exported · "+Math.ceil(result.bytes/1024)+" KB. Your NIWAY data remains unchanged.";
     }catch(error){$("niwayExportStatus").textContent=error instanceof Error?error.message:"NIWAY migration export failed.";}
     finally{$<HTMLInputElement>("niwayExportPassphrase").value="";$<HTMLInputElement>("niwayExportConfirm").value="";button.disabled=false;}
   });
@@ -1561,7 +1561,7 @@ function wireEvents() {
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
     let authStage = "NATIVE_OWNER_PIN_UNLOCK";
     try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_PIN_UNLOCK";$("ownerPinUnlockForm").reset();await continueAfterLocalOwnerUnlock(session);}
-    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock NIWAY with PIN.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
     finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
   });
   $("useOwnerPassphrase").addEventListener("click",()=>{$("ownerPinUnlockForm").hidden=true;$("ownerUnlockForm").hidden=false;$<HTMLInputElement>("ownerUnlockCredential").focus();});
@@ -1591,7 +1591,7 @@ function wireEvents() {
   $("ownerUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();
     const button=$<HTMLButtonElement>("ownerUnlockSubmit");button.disabled=true;
-    const originalText=button.textContent??"Unlock MYFIN";
+    const originalText=button.textContent??"Unlock NIWAY";
     const started=performance.now();
     let authStage = "NATIVE_OWNER_PASSWORD_UNLOCK";
     button.textContent="Unlocking…";$("authIntro").textContent="Unlocking encrypted finance data…";
@@ -1608,7 +1608,7 @@ function wireEvents() {
     }catch(error){
       await localOwnerVault.lock().catch(()=>undefined);
       await showLocalOwnerGate(true);
-      authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");
+      authError(error instanceof Error?error.message:"Unable to unlock NIWAY.");
       console.error("MYFIN_OWNER_UNLOCK:FAIL", { stage: authStage, error });
     }
     finally{button.disabled=false;button.textContent=originalText;$<HTMLInputElement>("ownerUnlockCredential").value="";}
@@ -1627,7 +1627,7 @@ function wireEvents() {
     finally{button.disabled=false;}
   });
   $("registerForm").addEventListener("submit",async e=>{
-    e.preventDefault();clearAuthError();if(!apiClient){authError("MYFIN secure API is not configured.");return;}
+    e.preventDefault();clearAuthError();if(!apiClient){authError("NIWAY secure API is not configured.");return;}
     const button=$<HTMLButtonElement>("registerSubmit");button.disabled=true;
     try{
       const input={email:$<HTMLInputElement>("registerEmail").value.trim(),password:$<HTMLInputElement>("registerPassword").value,displayName:$<HTMLInputElement>("registerName").value.trim(),accountKind:"personal" as const,locale:$<HTMLSelectElement>("registerLocale").value as "am-ET"|"en-ET",idempotencyKey:globalThis.crypto.randomUUID()};
@@ -1711,8 +1711,8 @@ async function runLocalOwnerAcceptance() {
     if(!hasOwner) {
       stage="OWNER_ENROLLMENT";
       showLocalOwnerGate(false);
-      $<HTMLInputElement>("ownerDisplayName").value="MYFIN CI Owner";
-      $<HTMLInputElement>("ownerFirstName").value="MYFIN";$<HTMLInputElement>("ownerFatherName").value="CI";$<HTMLInputElement>("ownerLastName").value="Owner";
+      $<HTMLInputElement>("ownerDisplayName").value="NIWAY CI Owner";
+      $<HTMLInputElement>("ownerFirstName").value="NIWAY";$<HTMLInputElement>("ownerFatherName").value="CI";$<HTMLInputElement>("ownerLastName").value="Owner";
       $<HTMLInputElement>("ownerEmail").value="ci-owner@example.invalid";$<HTMLInputElement>("ownerPhone").value="+251900000001";$<HTMLSelectElement>("ownerSex").value="undisclosed";
       $<HTMLSelectElement>("ownerBirthCalendar").value="ETHIOPIAN";updateBirthMonthOptions("owner");$<HTMLInputElement>("ownerBirthYear").value="2018";$<HTMLSelectElement>("ownerBirthMonth").value="1";$<HTMLInputElement>("ownerBirthDay").value="1";
       $<HTMLSelectElement>("ownerLocale").value="en";
@@ -1754,9 +1754,9 @@ async function runLocalOwnerAcceptance() {
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
       stage="BUSINESS_VAULT_REGISTRATION";
       if(!localBusinessVaultService||!state.service)throw new Error("Business vault acceptance requires the personal registry and finance service.");
-      const businessPassword="MYFIN-CI-business-password-2026";
+      const businessPassword="NIWAY-CI-business-password-2026";
       const registered=await localBusinessVaultService.registerBusiness({
-        legalName:"MYFIN CI Trading PLC",displayName:"MYFIN CI Trading",registrationNumber:"CI-0001",
+        legalName:"NIWAY CI Trading PLC",displayName:"NIWAY CI Trading",registrationNumber:"CI-0001",
         countryCode:"ET",baseCurrency:"ETB",passwordMode:"business",businessPassword
       });
       const isolated=await localBusinessVaultService.openBusiness(registered.businessId,businessPassword);
@@ -1767,13 +1767,13 @@ async function runLocalOwnerAcceptance() {
       await isolated.finance.createAccount({entityId:isolated.profile.entityId,name:"CI Business Bank",accountType:"asset",currency:"ETB"});
       await localBusinessVaultService.closeBusiness(isolated);
       const personalPasswordBusiness=await localBusinessVaultService.registerBusiness({
-        legalName:"MYFIN CI Services PLC",displayName:"MYFIN CI Services",countryCode:"ET",baseCurrency:"USD",passwordMode:"personal"
+        legalName:"NIWAY CI Services PLC",displayName:"NIWAY CI Services",countryCode:"ET",baseCurrency:"USD",passwordMode:"personal"
       });
       const personalPasswordVault=await localBusinessVaultService.openBusiness(personalPasswordBusiness.businessId);
       const usdAccounts=await personalPasswordVault.finance.listAccounts(personalPasswordVault.profile.entityId);
       if(!usdAccounts.some(account=>account.code==="4000-USD"&&account.currency==="USD"))throw new Error("Personal-password business vault did not apply its registered base currency.");
       const businessMetadata=await personalPasswordVault.database.query<{display_name:string;base_currency:string}>("SELECT display_name,base_currency FROM entities WHERE id=?",[personalPasswordVault.profile.entityId]);
-      if(businessMetadata[0]?.display_name!=="MYFIN CI Services"||businessMetadata[0]?.base_currency!=="USD")throw new Error("Registered business identity or base currency was not applied to its ledger.");
+      if(businessMetadata[0]?.display_name!=="NIWAY CI Services"||businessMetadata[0]?.base_currency!=="USD")throw new Error("Registered business identity or base currency was not applied to its ledger.");
       await localBusinessVaultService.closeBusiness(personalPasswordVault);
       stage="OWNER_LOCK_AND_SQLCIPHER_KEY_DENIAL";
       await localOwnerVault.recordAcceptanceMarker("BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS");
@@ -1803,14 +1803,14 @@ async function runLocalOwnerAcceptance() {
       if(!localBusinessVaultService)throw new Error("Business vault registry was not restored after owner unlock.");
       const registeredBusinesses=await localBusinessVaultService.listBusinesses();
       if(registeredBusinesses.length!==2)throw new Error("Business registration metadata did not survive process restart.");
-      const protectedBusiness=registeredBusinesses.find(item=>item.displayName==="MYFIN CI Trading");
-      const personalPasswordBusinessAfterRestart=registeredBusinesses.find(item=>item.displayName==="MYFIN CI Services");
+      const protectedBusiness=registeredBusinesses.find(item=>item.displayName==="NIWAY CI Trading");
+      const personalPasswordBusinessAfterRestart=registeredBusinesses.find(item=>item.displayName==="NIWAY CI Services");
       if(!protectedBusiness||!personalPasswordBusinessAfterRestart)throw new Error("A registered business was missing after restart.");
       let wrongBusinessPasswordRejected=false;
-      try{await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"MYFIN-CI-wrong-business-password");}
+      try{await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"NIWAY-CI-wrong-business-password");}
       catch{wrongBusinessPasswordRejected=true;}
       if(!wrongBusinessPasswordRejected)throw new Error("Wrong business password was accepted after process restart.");
-      const reopenedBusiness=await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"MYFIN-CI-business-password-2026");
+      const reopenedBusiness=await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"NIWAY-CI-business-password-2026");
       if(!(await reopenedBusiness.finance.listAccounts(reopenedBusiness.profile.entityId)).some(account=>account.name==="CI Business Bank"))throw new Error("Business ledger data did not survive process restart.");
       await localBusinessVaultService.closeBusiness(reopenedBusiness);
       const reopenedPersonalPasswordBusiness=await localBusinessVaultService.openBusiness(personalPasswordBusinessAfterRestart.businessId);
@@ -1829,7 +1829,7 @@ async function runLocalOwnerAcceptance() {
     await localOwnerVault.recordAcceptanceMarker("FAIL_STAGE_"+stage).catch(()=>undefined);
     const rawReason=error instanceof Error?error.message:"UNKNOWN";
     const safeReason=rawReason
-      .replace(/NIWAY-CI-Owner-Unlock-2026|MYFIN-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
+      .replace(/NIWAY-CI-Owner-Unlock-2026|NIWAY-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
       .toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,36)||"UNKNOWN";
     await localOwnerVault.recordAcceptanceMarker("FAIL_CAUSE_"+safeReason).catch(()=>undefined);
     await localOwnerVault.recordAcceptanceMarker("FAIL");
@@ -1851,7 +1851,7 @@ async function showNiwayMigrationGate(): Promise<void> {
     $("niwayStartFresh").hidden = false;
     $("niwayMigrationStatus").textContent = journal?.status === "IMPORTING"
       ? "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely."
-      : "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.";
+      : "Import your existing encrypted NIWAY data, or explicitly choose a fresh NIWAY workspace.";
   }
 }
 async function showLocalOwnerGate(hasOwner:boolean) {
@@ -1870,8 +1870,8 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   $("pinStatus").textContent=hasPin?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ቃሉም አሁንም ይገኛል።":"PIN unlock is enabled. Your password remains available."):(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
   $("biometricSettingsButton").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(am?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
   $("biometricStatus").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device."):(biometric.available?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device."):(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
-  $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የMYFIN መለያ ይፍጠሩ":"Create your MYFIN profile");
-  $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የይለፍ ቃልዎን ያስገቡ።":"Your finance data stays on this device. Enter your password to continue."):(am?"የግል መረጃዎን ያስገቡ እና የተመሰጠረ የMYFIN ማከማቻ ይፍጠሩ።":"Enter your profile details and create your encrypted MYFIN vault.");
+  $("authTitle").textContent=hasOwner?(am?"ንዋይ ይክፈቱ":"Unlock NIWAY"):(am?"የንዋይ መለያ ይፍጠሩ":"Create your NIWAY profile");
+  $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የይለፍ ቃልዎን ያስገቡ።":"Your finance data stays on this device. Enter your password to continue."):(am?"የግል መረጃዎን ያስገቡ እና የተመሰጠረ የንዋይ ማከማቻ ይፍጠሩ።":"Enter your profile details and create your encrypted NIWAY vault.");
   clearAuthError();
 }
 async function refreshLocalSecuritySettings() {
@@ -2029,9 +2029,9 @@ async function startAuthentication() {
     return;
   }
   if(showFirstRunTutorial())return;
-  if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){authError("MYFIN authentication requires the native Android application.");return;}
+  if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){authError("NIWAY authentication requires the native Android application.");return;}
   const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
-  if(!baseUrl){authView("login");authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
+  if(!baseUrl){authView("login");authError("NIWAY secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
   try{
     const { HttpMyfinApiClient } = await import("../src/platform/http-client.js");
     apiClient=new HttpMyfinApiClient(baseUrl,sessionVault);
@@ -2039,7 +2039,7 @@ async function startAuthentication() {
     let profile=await apiClient.getProfile();
     if(!profile.ok){const refreshed=await apiClient.refresh(saved.refreshToken);if(!refreshed.ok)throw new Error("Your session expired. Please sign in again.");profile=await apiClient.getProfile();}
     await openApplication(apiMessage(profile));
-  }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
+  }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved NIWAY session.");}
 }
 wireEvents();
 $("localBusinessPanel").hidden=!localFirstBuild;
@@ -2082,4 +2082,4 @@ if(localFirstBuild){
 }
 applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 function dismissSplash():void {const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),500);}
-void startAuthentication().catch(error=>{authError(error instanceof Error?error.message:"MYFIN could not start securely.");}).finally(dismissSplash);
+void startAuthentication().catch(error=>{authError(error instanceof Error?error.message:"NIWAY could not start securely.");}).finally(dismissSplash);

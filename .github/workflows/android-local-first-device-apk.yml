@@ -115,7 +115,7 @@ jobs:
           grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
           grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
           test -s android/app/build/outputs/apk/debug/app-debug.apk
-          if grep -a -E 'MYFIN-CI-owner-passphrase-2026|MYFIN-CI-business-password-2026|MYFIN CI Owner|MYFIN CI Trading|MYFIN CI Services|482913' android/app/build/outputs/apk/debug/app-debug.apk; then
+          if grep -a -E 'NIWAY-CI-owner-passphrase-2026|NIWAY-CI-business-password-2026|NIWAY CI Owner|NIWAY CI Trading|NIWAY CI Services|482913' android/app/build/outputs/apk/debug/app-debug.apk; then
             echo "ERROR: CI-only owner acceptance fixture leaked into the physical-device APK."
             exit 1
           fi

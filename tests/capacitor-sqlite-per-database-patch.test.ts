@@ -36,6 +36,7 @@ describe("pinned Capacitor SQLite database-scoped SQLCipher patch", () => {
       '            throw new Exception("encryptJSONObject: No Passphrase stored");',
       "        }",
       "        String passphrase = UtilsSecret.getPassphrase();",
+      "",
       "        try {",
       "            return jsonString;",
       "        } catch (Exception e) { throw e; }",

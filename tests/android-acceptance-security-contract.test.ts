@@ -156,6 +156,31 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(smoke).toContain("RECOVERY_WRONG_PASSPHRASE_CRYPTO_REJECTED");
     expect(smoke).toContain('message.includes("Recovery failed")');
   });
+  it("uses a named-file SQLCipher rekey and preserves the Keystore journal until verified promotion", async () => {
+    const native = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
+    const rekeyStart = native.indexOf("public synchronized void rekeyDatabaseKey(PluginCall call)");
+    expect(rekeyStart).toBeGreaterThanOrEqual(0);
+    const rekeyEnd = native.indexOf("@PluginMethod", rekeyStart + 20);
+    const rekey = native.slice(rekeyStart, rekeyEnd < 0 ? native.length : rekeyEnd);
+    expect(rekey).toContain('databaseFile(name)');
+    expect(rekey).toContain('SQLiteDatabase.OPEN_READWRITE');
+    expect(rekey).toContain('PRAGMA rekey');
+    expect(rekey).toContain('verifyDatabaseFileWithSecret(name, newSecret)');
+    expect(rekey).toContain('verifyDatabaseFileWithSecret(name, oldSecret)');
+    expect(rekey).toContain('pending_rotation_database');
+    expect(rekey).toContain('pendingPreserved');
+    expect(rekey).not.toContain('getListOfFiles');
+    expect(rekey).not.toContain('commitDatabaseKeyRotation');
+    const provider = await readRepoFile("src/security/android-keystore.ts");
+    expect(provider).toContain('rekeyDatabaseKey: options => nativeVault.rekeyDatabaseKey(options)');
+    expect(provider).not.toContain('CapacitorSQLite.changeEncryptionSecret');
+    const rotation = await readRepoFile("src/security/key-rotation.ts");
+    expect(rotation).not.toContain('changeEncryptionSecret');
+    expect(rotation).not.toContain('synchronizePluginSecret');
+    const smoke = await readRepoFile("android-smoke/main.ts");
+    expect(smoke).toContain('keyVault.rekeyDatabaseKey({ database: dbName, ...stagedRotation })');
+  });
+
   it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
     const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");
     expect(workflow).toContain("Build CI-only owner-vault acceptance bundle");

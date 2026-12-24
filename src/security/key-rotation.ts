@@ -1,9 +1,6 @@
 export interface SqliteKeyRotationPort {
-  changeEncryptionSecret(options: { passphrase: string; oldpassphrase: string }): Promise<void>;
+  rekeyDatabaseKey(options: { database: string; rotationId: string; oldSecret: string; newSecret: string }): Promise<{ valid: boolean }>;
   verifyDatabaseKey(options: { database: string; secret: string }): Promise<{ valid: boolean }>;
-  checkEncryptionSecret(options: { passphrase: string }): Promise<{ result: boolean }>;
-  clearEncryptionSecret(): Promise<void>;
-  setEncryptionSecret(options: { passphrase: string }): Promise<void>;
 }
 export interface KeyVaultRotationPort {
   prepareDatabaseKeyRotation(): Promise<{ rotationId: string; oldSecret: string; newSecret: string }>;
@@ -19,20 +16,6 @@ async function isDatabaseKeyAccepted(sqlite: SqliteKeyRotationPort, database: st
 }
 
 /** Repair the plugin's stored passphrase only after the candidate opens the real SQLCipher file. */
-async function synchronizePluginSecret(sqlite: SqliteKeyRotationPort, secret: string): Promise<void> {
-  try {
-    if ((await sqlite.checkEncryptionSecret({ passphrase: secret })).result) return;
-  } catch {
-    // Missing or unreadable plugin secret is repaired only after SQLCipher
-    // independently authenticates the candidate database key.
-  }
-  await sqlite.clearEncryptionSecret();
-  await sqlite.setEncryptionSecret({ passphrase: secret });
-  if (!(await sqlite.checkEncryptionSecret({ passphrase: secret })).result) {
-    throw new Error("Capacitor SQLite did not persist the reconciled encryption secret.");
-  }
-}
-
 /**
  * Two-phase rotation: stage a Keystore-wrapped key, rekey SQLCipher, verify the
  * real database with cipher_integrity_check, synchronize the plugin secret,
@@ -46,11 +29,11 @@ export async function rotateMyfinDatabaseKey(
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(database)) throw new Error("Invalid MYFIN database name.");
   const staged = await vault.prepareDatabaseKeyRotation();
   try {
-    await sqlite.changeEncryptionSecret({ passphrase: staged.newSecret, oldpassphrase: staged.oldSecret });
+    const rekey = await sqlite.rekeyDatabaseKey({ database, rotationId: staged.rotationId, oldSecret: staged.oldSecret, newSecret: staged.newSecret });
+    if (rekey.valid !== true) throw new Error("Native database-scoped SQLCipher rekey did not confirm success.");
     if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
       throw new Error("SQLCipher did not open and integrity-check the database with the proposed key.");
     }
-    await synchronizePluginSecret(sqlite, staged.newSecret);
     if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
       throw new Error("SQLCipher verification failed after synchronizing the plugin secret.");
     }
@@ -58,7 +41,6 @@ export async function rotateMyfinDatabaseKey(
     return "ROTATED";
   } catch (error) {
     if (await isDatabaseKeyAccepted(sqlite, database, staged.newSecret)) {
-      await synchronizePluginSecret(sqlite, staged.newSecret);
       if (!(await isDatabaseKeyAccepted(sqlite, database, staged.newSecret))) {
         throw new Error("New SQLCipher key is valid but plugin-secret reconciliation failed; pending rotation was preserved.", { cause: error });
       }
@@ -66,7 +48,6 @@ export async function rotateMyfinDatabaseKey(
       return "RECONCILED_COMMIT";
     }
     if (await isDatabaseKeyAccepted(sqlite, database, staged.oldSecret)) {
-      await synchronizePluginSecret(sqlite, staged.oldSecret);
       await vault.abortDatabaseKeyRotation(staged.rotationId);
       throw error;
     }
@@ -87,7 +68,6 @@ export async function reconcilePendingMyfinKeyRotation(
     throw new Error("Pending MYFIN key-rotation journal is incomplete. Database access remains blocked.");
   }
   if (await isDatabaseKeyAccepted(sqlite, database, pending.newSecret)) {
-    await synchronizePluginSecret(sqlite, pending.newSecret);
     if (!(await isDatabaseKeyAccepted(sqlite, database, pending.newSecret))) {
       throw new Error("New key is valid but plugin-secret reconciliation did not restore database access.");
     }
@@ -95,7 +75,6 @@ export async function reconcilePendingMyfinKeyRotation(
     return "RECONCILED_COMMIT";
   }
   if (await isDatabaseKeyAccepted(sqlite, database, pending.oldSecret)) {
-    await synchronizePluginSecret(sqlite, pending.oldSecret);
     await vault.abortDatabaseKeyRotation(pending.rotationId);
     return "RECONCILED_ABORT";
   }

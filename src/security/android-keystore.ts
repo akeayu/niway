@@ -28,6 +28,7 @@ interface NativeKeyVault {
   exportRecoveryEnvelope(options: { passphrase: string; database: string }): Promise<RecoveryEnvelopeV1>;
   restoreRecoveryEnvelope(options: RecoveryEnvelopeV1 & { passphrase: string; database: string }): Promise<void>;
   prepareDatabaseKeyRotation(options: { database: string }): Promise<{ rotationId: string; oldSecret: string; newSecret: string }>;
+  rekeyDatabaseKey(options: { database: string; rotationId: string; oldSecret: string; newSecret: string }): Promise<{ valid: boolean; cipherIntegrityErrorRows: number; sqliteIntegrityResult: string; pendingPreserved: boolean }>;
   getPendingDatabaseKeyRotation(options: { database: string }): Promise<{ pending: boolean; rotationId?: string; oldSecret?: string; newSecret?: string }>;
   commitDatabaseKeyRotation(options: { rotationId: string }): Promise<void>;
   abortDatabaseKeyRotation(options: { rotationId: string }): Promise<void>;
@@ -72,7 +73,7 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
 
   sqliteRotationPort(): SqliteKeyRotationPort {
     return {
-      changeEncryptionSecret: options => CapacitorSQLite.changeEncryptionSecret(options),
+      rekeyDatabaseKey: options => nativeVault.rekeyDatabaseKey(options),
       verifyDatabaseKey: async options => ({ valid: await this.verifyDatabaseKey(options.database, options.secret) }),
       checkEncryptionSecret: async options => ({ result: (await CapacitorSQLite.checkEncryptionSecret(options)).result === true }),
       clearEncryptionSecret: () => CapacitorSQLite.clearEncryptionSecret(),

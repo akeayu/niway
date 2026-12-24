@@ -304,7 +304,14 @@ async function run(): Promise<void> {
   const stagedRotation = await keyVault.prepareDatabaseKeyRotation(dbName);
   checkpoint("KEY_ROTATION_PREPARE_COMPLETE");
   checkpoint("SQLCIPHER_REKEY_BEGIN");
-  await sqlite.changeEncryptionSecret({ passphrase: stagedRotation.newSecret, oldpassphrase: stagedRotation.oldSecret });
+  const rekeyResult = await keyVault.rekeyDatabaseKey({ database: dbName, ...stagedRotation });
+  if (rekeyResult.valid !== true || rekeyResult.pendingPreserved !== true ||
+      rekeyResult.cipherIntegrityErrorRows !== 0 || rekeyResult.sqliteIntegrityResult !== "ok") {
+    fail("Native database-scoped SQLCipher rekey did not verify or preserve its pending journal.");
+  }
+  if (!(await keyVault.verifyDatabaseKey(dbName, stagedRotation.newSecret))) {
+    fail("Independent Keystore-key verification failed after database-scoped SQLCipher rekey.");
+  }
   checkpoint("SQLCIPHER_REKEY_COMPLETE");
   report("MYFIN_ANDROID_SMOKE:ROTATION_PENDING restart-required-before-keystore-promotion");
 }

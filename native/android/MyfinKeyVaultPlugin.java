@@ -789,6 +789,117 @@ public class MyfinKeyVaultPlugin extends Plugin {
         }
     }
 
+    /**
+     * Verify one named SQLCipher file with the supplied key. This deliberately
+     * opens only databaseFile(database); it never enumerates plugin databases.
+     */
+    private boolean verifyDatabaseFileWithSecret(String databaseName, String secret) {
+        SQLiteDatabase opened = null;
+        try {
+            java.io.File file = databaseFile(databaseName);
+            if (!file.isFile()) return false;
+            System.loadLibrary("sqlcipher");
+            opened = SQLiteDatabase.openDatabase(
+                file.getAbsolutePath(), secret, null, SQLiteDatabase.OPEN_READONLY, null
+            );
+            if (!opened.isOpen()) return false;
+            opened.getVersion();
+            try (android.database.Cursor cursor = opened.rawQuery("PRAGMA cipher_integrity_check", null)) {
+                if (cursor.getCount() != 0) return false;
+            }
+            try (android.database.Cursor cursor = opened.rawQuery("PRAGMA integrity_check(1)", null)) {
+                return cursor.moveToFirst() && "ok".equalsIgnoreCase(cursor.getString(0)) && !cursor.moveToNext();
+            }
+        } catch (Exception error) {
+            return false;
+        } finally {
+            if (opened != null) opened.close();
+        }
+    }
+
+    /**
+     * Rekey exactly one SQLCipher file under its staged Keystore rotation.
+     * The pending wrapped key is intentionally not promoted or removed here.
+     */
+    @PluginMethod
+    public synchronized void rekeyDatabaseKey(PluginCall call) {
+        SQLiteDatabase opened = null;
+        byte[] requestedOld = null, requestedNew = null, active = null, pending = null;
+        try {
+            String name = call.getString("database", "");
+            String rotationId = call.getString("rotationId", "");
+            String oldSecret = call.getString("oldSecret", "");
+            String newSecret = call.getString("newSecret", "");
+            boolean acceptanceFixtureMode =
+                (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+                prefs().getBoolean("niway_acceptance_fixture_mode", false) &&
+                isAcceptanceFixtureDatabase(name);
+            if (!acceptanceFixtureMode) {
+                requireOwnerUnlocked();
+                if (name.startsWith("myfin_business_")) requireBusinessPassword(name);
+            }
+            if (name == null || !name.matches("[a-zA-Z0-9_-]{1,64}") ||
+                rotationId == null || rotationId.isEmpty() || oldSecret == null || newSecret == null)
+                throw new IllegalArgumentException("Invalid database-scoped rekey request.");
+
+            requestedOld = Base64.decode(oldSecret, Base64.NO_WRAP);
+            requestedNew = Base64.decode(newSecret, Base64.NO_WRAP);
+            if (requestedOld.length != KEY_BYTES || requestedNew.length != KEY_BYTES ||
+                java.security.MessageDigest.isEqual(requestedOld, requestedNew))
+                throw new IllegalArgumentException("Database-scoped rekey keys are invalid.");
+
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            String storedRotationId = prefs().getString(pendingIdPreference(name), null);
+            String wrappedPending = prefs().getString(pendingPreference(name), null);
+            String wrappedActive = prefs().getString(storedActivePreference(name), null);
+            if (!name.equals(pendingDatabase) || !rotationId.equals(storedRotationId) ||
+                wrappedPending == null || wrappedActive == null)
+                throw new SecurityException("The named database has no matching pending Keystore rotation.");
+
+            active = unwrap(Base64.decode(wrappedActive, Base64.NO_WRAP));
+            pending = unwrap(Base64.decode(wrappedPending, Base64.NO_WRAP));
+            if (!java.security.MessageDigest.isEqual(requestedOld, active) ||
+                !java.security.MessageDigest.isEqual(requestedNew, pending))
+                throw new SecurityException("The requested rekey does not match the active and pending Keystore keys.");
+
+            java.io.File file = databaseFile(name);
+            if (!file.isFile()) throw new java.io.FileNotFoundException("The named SQLCipher database does not exist.");
+            System.loadLibrary("sqlcipher");
+            trace("DATABASE_SCOPED_REKEY_OPEN_BEGIN database=" + name);
+            opened = SQLiteDatabase.openDatabase(
+                file.getAbsolutePath(), oldSecret, null, SQLiteDatabase.OPEN_READWRITE, null
+            );
+            if (!opened.isOpen()) throw new IllegalStateException("SQLCipher did not open the named database with its old key.");
+            opened.getVersion();
+            trace("DATABASE_SCOPED_REKEY_OLD_KEY_ACCEPTED database=" + name);
+            opened.execSQL("PRAGMA rekey = '" + newSecret.replace("'", "''") + "'");
+            trace("DATABASE_SCOPED_REKEY_PRAGMA_COMPLETE database=" + name);
+            opened.close();
+            opened = null;
+
+            if (!verifyDatabaseFileWithSecret(name, newSecret))
+                throw new IllegalStateException("The named SQLCipher file failed cipher and SQLite integrity checks with the new key.");
+            if (verifyDatabaseFileWithSecret(name, oldSecret))
+                throw new IllegalStateException("The old key still opens the named SQLCipher file after rekey.");
+            trace("DATABASE_SCOPED_REKEY_VERIFIED database=" + name);
+            JSObject result = new JSObject();
+            result.put("valid", true);
+            result.put("cipherIntegrityErrorRows", 0);
+            result.put("sqliteIntegrityResult", "ok");
+            result.put("pendingPreserved", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            trace("DATABASE_SCOPED_REKEY_ERROR type=" + error.getClass().getSimpleName());
+            call.reject("Unable to rekey the named MYFIN SQLCipher database.", error);
+        } finally {
+            if (opened != null) opened.close();
+            if (requestedOld != null) java.util.Arrays.fill(requestedOld, (byte) 0);
+            if (requestedNew != null) java.util.Arrays.fill(requestedNew, (byte) 0);
+            if (active != null) java.util.Arrays.fill(active, (byte) 0);
+            if (pending != null) java.util.Arrays.fill(pending, (byte) 0);
+        }
+    }
+
     @PluginMethod
     public void prepareDatabaseKeyRotation(PluginCall call) {
         try {

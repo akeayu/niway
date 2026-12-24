@@ -266,6 +266,48 @@ describe("durable finance accounts and transactions",()=>{
     expect(replay.id).toBe(first.id);
     expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
     expect(native.prepare("SELECT status,journal_entry_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted",journal_entry_id:first.id});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_posted_journals WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_uow_audit_events WHERE aggregate_id LIKE ?").get("%"+input.idempotencyKey+"%")).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_outbox_events WHERE idempotency_key LIKE ?").get("%"+input.idempotencyKey+"%")).toMatchObject({count:1});
+  });
+
+  it("holds legacy finance commands for a distinct checker and recovers them after approval",async()=>{
+    const cash=await cashAccount();
+    native.prepare("INSERT INTO accounting_approval_policies(policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to) VALUES(?,?,?,?,?,?,?,?,?,?,NULL)")
+      .run("policy-personal","maker-checker-v2","workspace:personal","legal:personal",null,"book:personal",1,1,0,"2026-12-01");
+    const input=transactionInput({accountId:cash,idempotencyKey:"approval-command-001"});
+    await expect(service.recordTransaction(input)).rejects.toThrow(/pending approval/i);
+    const command=native.prepare("SELECT command_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey) as {command_id:string};
+    expect(native.prepare("SELECT status FROM accounting_command_receipts WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"pending_approval"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:0});
+    native.prepare("INSERT INTO accounting_approval_decisions(decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version) VALUES(?,?,?,?,?,?,?)")
+      .run("checker-decision-001",command.command_id,"checker-user-1","approved","Independent review complete","2026-12-24T11:00:00Z","maker-checker-v2");
+    const recovery=await service.recoverPendingTransactions();
+    expect(recovery).toEqual({processed:1,failed:0});
+    expect(native.prepare("SELECT status,journal_entry_id,last_error_code FROM finance_commands WHERE command_id=?").get(command.command_id))
+      .toMatchObject({status:"posted",last_error_code:null});
+    expect(native.prepare("SELECT status FROM accounting_command_receipts WHERE command_id=?").get(command.command_id)).toMatchObject({status:"posted"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+  });
+
+  it("rejects a closed fiscal period before creating any canonical or legacy posting",async()=>{
+    const cash=await cashAccount();
+    native.prepare("UPDATE accounting_fiscal_periods SET status='closed',version=version+1 WHERE period_id='period-personal'").run();
+    const input=transactionInput({accountId:cash,idempotencyKey:"closed-period-001"});
+    await expect(service.recordTransaction(input)).rejects.toThrow(/Fiscal period is closed/i);
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"pending"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_command_receipts WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_posted_journals WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({count:0});
+  });
+
+  it("fails closed when a legacy entity has no explicit accounting book mapping",async()=>{
+    const entityId="unmapped-entity";
+    await service.initialize([entityId]);
+    const account=(await service.listAccounts(entityId)).find(x=>x.accountType==="asset"&&x.isPosting)!;
+    await expect(service.recordTransaction(transactionInput({entityId:entityId as "personal",accountId:account.id,idempotencyKey:"unmapped-entity-001"} as any)))
+      .rejects.toThrow(/no explicitly verified accounting book mapping/i);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE entity_id=? AND status='posted'").get(entityId)).toMatchObject({count:0});
   });
 
   it("rejects reuse of one idempotency key for a different payload",async()=>{

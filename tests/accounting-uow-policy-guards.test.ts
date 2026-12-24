@@ -54,8 +54,8 @@ describe.each(["node","capacitor"] as const)("AccountingUnitOfWork %s adapter",k
   await expect(repository.transaction(u=>evaluateAccountingPostingGuards(u,command))).rejects.toThrow(/No fiscal period/);
   await repository.transaction(async u=>u.insertFiscalPeriod({periodId:"period-1",scope,startDate:"2026-01-01",endDate:"2026-12-31",status:"closed",version:1,updatedAt:"2026-12-24T10:00:00Z"}));
   await expect(repository.transaction(u=>evaluateAccountingPostingGuards(u,command))).rejects.toThrow(/closed/);
-  await repository.transaction(async u=>u.insertFiscalPeriod({periodId:"period-open",scope,startDate:"2026-01-01",endDate:"2026-12-31",status:"open",version:1,updatedAt:"2026-12-24T10:00:00Z"}));
-  await expect(repository.transaction(u=>evaluateAccountingPostingGuards(u,command))).rejects.toThrow(/No effective approval policy/);
+  await repository.transaction(async u=>u.insertFiscalPeriod({periodId:"period-open-prior-year",scope,startDate:"2025-01-01",endDate:"2025-12-31",status:"open",version:1,updatedAt:"2025-12-24T10:00:00Z"}));
+  await expect(repository.transaction(u=>evaluateAccountingPostingGuards(u,{...command,effectiveDate:"2025-12-24"}))).rejects.toThrow(/No effective approval policy/);
  });
  it("requires distinct maker-checker approvals and blocks rejected commands",async()=>{
   await repository.transaction(async u=>{

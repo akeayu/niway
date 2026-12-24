@@ -901,7 +901,15 @@ public class MyfinKeyVaultPlugin extends Plugin {
             if (!opened.isOpen()) throw new IllegalStateException("SQLCipher did not open the named database with its old key.");
             opened.getVersion();
             trace("DATABASE_SCOPED_REKEY_OLD_KEY_ACCEPTED database=" + name);
-            opened.execSQL("PRAGMA rekey = '" + newSecret.replace("'", "''") + "'");
+            // PRAGMA rekey returns a single "ok" row. Use rawQuery rather than
+            // execSQL, whose update/execute path rejects row-returning statements.
+            try (android.database.Cursor cursor = opened.rawQuery(
+                "PRAGMA rekey = '" + newSecret.replace("'", "''") + "'", null
+            )) {
+                if (!cursor.moveToFirst() || !"ok".equalsIgnoreCase(cursor.getString(0)) || cursor.moveToNext()) {
+                    throw new IllegalStateException("SQLCipher PRAGMA rekey did not return exactly one ok row.");
+                }
+            }
             trace("DATABASE_SCOPED_REKEY_PRAGMA_COMPLETE database=" + name);
             opened.close();
             opened = null;

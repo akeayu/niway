@@ -91,3 +91,25 @@ CREATE TABLE accounting_outbox_events (
   occurred_at TEXT NOT NULL,
   payload_json TEXT NOT NULL CHECK(json_valid(payload_json))
 );
+
+CREATE TABLE accounting_uow_audit_events (
+  event_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  legal_entity_id TEXT NOT NULL,
+  branch_id TEXT,
+  accounting_book_id TEXT NOT NULL,
+  aggregate_type TEXT NOT NULL CHECK(aggregate_type IN ('journal','accounting_command','accounting_period','approval')),
+  aggregate_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  reason TEXT,
+  metadata_json TEXT NOT NULL CHECK(json_valid(metadata_json))
+);
+CREATE INDEX accounting_uow_audit_scope_time ON accounting_uow_audit_events(
+ workspace_id,legal_entity_id,accounting_book_id,occurred_at
+);
+CREATE TRIGGER accounting_uow_audit_no_update BEFORE UPDATE ON accounting_uow_audit_events
+BEGIN SELECT RAISE(ABORT,'accounting audit events are immutable'); END;
+CREATE TRIGGER accounting_uow_audit_no_delete BEFORE DELETE ON accounting_uow_audit_events
+BEGIN SELECT RAISE(ABORT,'accounting audit events cannot be deleted'); END;

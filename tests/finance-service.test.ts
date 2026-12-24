@@ -40,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -54,8 +54,22 @@ describe("durable finance accounts and transactions",()=>{
     await migrate(native);
     service=new FinanceService(new AsyncNodeSqlite(native));
     await service.initialize(["personal","business"]);
+    await configureLegacyAccounting("personal");
+    await configureLegacyAccounting("business");
   });
   afterEach(()=>native.close());
+
+  async function configureLegacyAccounting(entityId:string, approval:{requireMakerChecker?:boolean;minimumApprovals?:number;allowSelfApproval?:boolean;version?:string;effectiveFrom?:string}={}):Promise<void>{
+    const scope={workspaceId:"workspace:"+entityId,legalEntityId:"legal:"+entityId,branchId:null,accountingBookId:"book:"+entityId};
+    native.prepare("INSERT OR REPLACE INTO accounting_legacy_entity_book_mappings(legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by) VALUES(?,?,?,?,?,?,?,?)")
+      .run(entityId,scope.workspaceId,scope.legalEntityId,scope.branchId,scope.accountingBookId,"test-map-v1","2026-01-01T00:00:00Z","test-admin");
+    native.prepare("INSERT OR REPLACE INTO accounting_currency_policies(currency,version,scale,rounding_mode,effective_from,effective_to) VALUES(?,?,?,?,?,NULL)")
+      .run("ETB","etb-v1",2,"half_even","2026-01-01");
+    native.prepare("INSERT OR REPLACE INTO accounting_fiscal_periods(period_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,start_date,end_date,status,version,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .run("period-"+entityId,scope.workspaceId,scope.legalEntityId,scope.branchId,scope.accountingBookId,"2026-01-01","2026-12-31","open",1,"2026-01-01T00:00:00Z");
+    native.prepare("INSERT OR REPLACE INTO accounting_approval_policies(policy_id,version,workspace_id,legal_entity_id,branch_id,accounting_book_id,require_maker_checker,minimum_approvals,allow_self_approval,effective_from,effective_to) VALUES(?,?,?,?,?,?,?,?,?,?,NULL)")
+      .run("policy-"+entityId,approval.version??"v1",scope.workspaceId,scope.legalEntityId,scope.branchId,scope.accountingBookId,approval.requireMakerChecker?1:0,approval.minimumApprovals??0,approval.allowSelfApproval===false?0:1,approval.effectiveFrom??"2026-01-01");
+  }
 
   const transactionInput=(overrides:Partial<{
     entityId:"personal"|"business";type:"income"|"expense";amount:string;accountId:string;

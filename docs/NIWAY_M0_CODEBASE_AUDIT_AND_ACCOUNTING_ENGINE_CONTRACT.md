@@ -387,9 +387,9 @@ Do not add all these tables in one migration. Build only the minimum schema requ
 - [ ] Run a clean, exact-SHA baseline `npm run check` and existing Android acceptance only after workflow queue inventory and one-at-a-time execution; this is not required to complete the read-only source inventory.
 
 ### M1 — Accounting contract implementation preparation
-- [ ] Write typed interfaces for accounting scope, money/currency policy, journal command, posting result, approval decision and outbox event.
-- [ ] Specify atomic repository unit-of-work API shared by Node SQLite and Capacitor SQLite.
-- [ ] Add regression test proving all balance/summary/report actual queries exclude non-posted entries.
+- [x] Add typed interfaces for accounting scope, currency amounts, journal command, command receipt, approval decision, posted journal, audit event and outbox event.
+- [x] Specify the shared atomic repository unit-of-work API for Node SQLite and Capacitor SQLite; concrete adapters remain a later acceptance gate.
+- [x] Add regression test proving account balances and financial summaries exclude non-posted entries.
 - [ ] Add concurrency/idempotency tests for same key/same payload, same key/different payload, simultaneous same-key submissions, process interruption and outbox atomicity.
 - [ ] Define the legacy entity-to-book mapping and upgrade fixtures before schema migration.
 

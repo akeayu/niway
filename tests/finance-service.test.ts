@@ -332,6 +332,13 @@ describe("ledger-derived account balances and net worth",()=>{
     await service.recordTransaction({entityId:"personal",type:"income",amount:"100.00",accountId:cash.id,category:"Salary",idempotencyKey:"balance-income-01"});
     await service.recordTransaction({entityId:"personal",type:"expense",amount:"25.00",accountId:cash.id,category:"Food",idempotencyKey:"balance-expense-01"});
     await service.recordTransaction({entityId:"personal",type:"transfer",amount:"20.00",accountId:cash.id,targetAccountId:savings.id,category:"Savings transfer",idempotencyKey:"balance-transfer-01"});
+    // Draft journals are editable staging records and must never affect ledger-derived actuals.
+    native.prepare("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference) VALUES(?,?,?,?,?,?,?,?)")
+      .run("draft-only", "personal", "draft-only-key", "2026-12-12", "2026-12-12T08:00:00Z", "GREGORIAN", "gc-iso-1", "synthetic-draft");
+    native.prepare("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,?,?,?,?)")
+      .run("draft-only:1", "draft-only", "personal", cash.id, "ETB", 900000, 0);
+    native.prepare("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,?,?,?,?)")
+      .run("draft-only:2", "draft-only", "personal", savings.id, "ETB", 0, 900000);
     const balances=await service.listAccountBalances("personal");
     expect(balances.find(a=>a.accountId===cash.id)?.balanceMinor).toBe("5500");
     expect(balances.find(a=>a.accountId===savings.id)?.balanceMinor).toBe("2000");

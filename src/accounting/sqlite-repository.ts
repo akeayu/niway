@@ -166,6 +166,10 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
         const actual=await db.all<any>("SELECT id,account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
         if(!same(actual,expected))conflict("Legacy journal lines");
       } else {
+        for(const line of j.lines){
+          const account=await db.get<any>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1 AND is_posting=1",[line.accountId,j.entityId,line.currency]);
+          if(!account)throw new Error("Legacy finance posting account is missing, inactive, non-posting, or outside its entity.");
+        }
         const byId=await db.get<any>("SELECT id FROM journal_entries WHERE id=?",[j.id]);
         if(byId)conflict("Legacy journal ID");
         await db.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?, ?,NULL,'draft',NULL,NULL)",[j.id,j.entityId,j.idempotencyKey,j.effectiveDate,j.recordedAt,j.calendarSystem,j.calendarAlgorithmVersion,j.sourceReference]);

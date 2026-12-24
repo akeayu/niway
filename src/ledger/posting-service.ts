@@ -28,30 +28,39 @@ export interface AtomicPostingEffects {
   readonly auditEvent?: { readonly eventId:string; readonly entityId:string; readonly aggregateId:string; readonly eventType:string; readonly actorId:string; readonly occurredAt:string; readonly metadataJson:string };
   readonly outboxCommand?: { readonly commandId:string; readonly idempotencyKey:string; readonly aggregateId:string; readonly aggregateVersion:number; readonly commandType:string; readonly payload:unknown; readonly createdAt:string; readonly status:"pending"|"in_flight"|"acknowledged"|"rejected"; readonly attempts:number };
 }
+async function persistAtomicPostingEffects(tx: LedgerTransaction, entry: PostedJournalEntry, effects?: AtomicPostingEffects): Promise<void> {
+  if(!effects) return;
+  if(effects.commandReceipt){
+    if(!tx.persistFinanceCommandReceipt) throw new Error("Repository does not support atomic finance command receipts.");
+    if(effects.commandReceipt.journalEntryId!==entry.id) throw new Error("Finance command receipt journal ID does not match the posted journal.");
+    await tx.persistFinanceCommandReceipt(effects.commandReceipt);
+  }
+  if(effects.auditEvent){
+    if(!tx.appendAccountingAuditEvent) throw new Error("Repository does not support atomic accounting audit events.");
+    await tx.appendAccountingAuditEvent(effects.auditEvent);
+  }
+  if(effects.outboxCommand){
+    if(!tx.enqueueOutboxCommand) throw new Error("Repository does not support atomic outbox enqueue.");
+    await tx.enqueueOutboxCommand(effects.outboxCommand);
+  }
+}
+
 export async function postJournalEntry(input:JournalEntryInput,repository:LedgerRepository,now:()=>string=()=>new Date().toISOString(),effects?:AtomicPostingEffects):Promise<PostingResult> {
   validateJournalEntry(input);
   const hash=await sha256Hex(canonicalJournal(input));
   return repository.transaction(async tx=>{
     const existing=await tx.findPostedByIdempotencyKey(input.entityId,input.idempotencyKey);
-    if(existing){if(existing.contentHash!==hash)throw new Error("Idempotency key was already used for a different journal payload.");return {status:"duplicate",entry:existing};}
+    if(existing){
+      if(existing.contentHash!==hash)throw new Error("Idempotency key was already used for a different journal payload.");
+      await persistAtomicPostingEffects(tx, existing, effects);
+      return {status:"duplicate",entry:existing};
+    }
     if(input.reversesEntryId){const original=await tx.findPostedById(input.reversesEntryId);if(!original)throw new Error("Reversal target does not exist or is not posted.");validateReversal({reversesEntryId:input.reversesEntryId,reversalEntry:input},original);}
     const accountLines=[...new Map(input.lines.map(l=>[l.accountId+"|"+l.currency,{accountId:l.accountId,currency:l.currency}])).values()];
     await tx.assertAccountsBelongToEntity(input.entityId,accountLines);
     const entry=createPostedEntry(input,now(),hash);
     await tx.insertPostedEntry(entry);
-    if(effects?.commandReceipt){
-      if(!tx.persistFinanceCommandReceipt) throw new Error("Repository does not support atomic finance command receipts.");
-      if(effects.commandReceipt.journalEntryId!==entry.id) throw new Error("Finance command receipt journal ID does not match the posted journal.");
-      await tx.persistFinanceCommandReceipt(effects.commandReceipt);
-    }
-    if(effects?.auditEvent){
-      if(!tx.appendAccountingAuditEvent) throw new Error("Repository does not support atomic accounting audit events.");
-      await tx.appendAccountingAuditEvent(effects.auditEvent);
-    }
-    if(effects?.outboxCommand){
-      if(!tx.enqueueOutboxCommand) throw new Error("Repository does not support atomic outbox enqueue.");
-      await tx.enqueueOutboxCommand(effects.outboxCommand);
-    }
+    await persistAtomicPostingEffects(tx, entry, effects);
     return {status:"posted",entry};
   });
 }

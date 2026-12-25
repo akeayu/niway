@@ -1,6 +1,6 @@
 import type {
   AccountingCommandReceipt, AccountingJournalCommand, AccountingPostedJournal,
-  AccountingRepository, LegacyFinancePosting
+  AccountingRepository, AccountingUnitOfWork, LegacyFinancePosting
 } from "./contracts.js";
 import { validateAccountingJournalCommand } from "./contracts.js";
 import { evaluateAccountingPostingGuards } from "./sqlite-repository.js";
@@ -9,41 +9,27 @@ export interface AccountingCommandPostOptions {
   readonly legacyEntityId?: string;
   readonly legacyFinancePosting?: LegacyFinancePosting;
 }
-
 export type AccountingCommandPostResult =
   | { readonly status: "pending_approval"; readonly receipt: AccountingCommandReceipt }
   | { readonly status: "posted" | "duplicate"; readonly receipt: AccountingCommandReceipt; readonly journal: AccountingPostedJournal | null };
-
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string, unknown>)[key])]));
-  }
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string, unknown>)[key])]));
   return value;
 }
-
 async function commandHash(command: AccountingJournalCommand): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is unavailable.");
-  const bytes = new TextEncoder().encode(JSON.stringify(canonical(command)));
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(canonical(command))));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * Canonical accounting command entrypoint. Guard evaluation, receipt state,
- * posted journal, audit event and outbox event all commit in one repository
- * transaction. A missing/closed period or missing policy aborts the transaction.
- */
-export async function postAccountingJournalCommand(
-  repository: AccountingRepository,
-  command: AccountingJournalCommand,
-  now: () => string = () => new Date().toISOString(),
-  options: AccountingCommandPostOptions = {}
+/** Runs canonical posting inside a caller-owned UoW, enabling atomic AR/AP document + ledger transactions. */
+export async function postAccountingJournalCommandInUnit(
+  unit: AccountingUnitOfWork, command: AccountingJournalCommand,
+  now: () => string = () => new Date().toISOString(), options: AccountingCommandPostOptions = {}
 ): Promise<AccountingCommandPostResult> {
   validateAccountingJournalCommand(command);
   const payloadHash = await commandHash(command);
-
-  return repository.transaction(async unit => {
     let receipt = await unit.findCommandReceipt(command.scope.accountingBookId, command.idempotencyKey);
     if (receipt) {
       if (receipt.commandId !== command.commandId || receipt.payloadHash !== payloadHash) {
@@ -168,5 +154,12 @@ export async function postAccountingJournalCommand(
       payload: { commandId: command.commandId, journalId, accountingBookId: command.scope.accountingBookId, contentHash: payloadHash }
     });
     return { status: "posted", receipt: postedReceipt, journal };
-  });
+}
+
+/** Canonical standalone entrypoint; all effects commit in one repository transaction. */
+export async function postAccountingJournalCommand(
+  repository: AccountingRepository, command: AccountingJournalCommand,
+  now: () => string = () => new Date().toISOString(), options: AccountingCommandPostOptions = {}
+): Promise<AccountingCommandPostResult> {
+  return repository.transaction(unit => postAccountingJournalCommandInUnit(unit, command, now, options));
 }

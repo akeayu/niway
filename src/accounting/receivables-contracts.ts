@@ -1,4 +1,4 @@
-import type { AccountingJournalCommand, AccountingScope, CurrencyAmount } from "./contracts.js";
+import type { AccountingJournalCommand, AccountingScope, CurrencyAmount, CurrencyPolicy } from "./contracts.js";
 import type { AccountingCommandPostResult } from "./posting-service.js";
 export type PartyKind="customer"|"supplier"|"both";
 export type ReceivablesDocumentKind="invoice"|"credit_note"|"receipt"|"supplier_bill";
@@ -17,7 +17,8 @@ export interface ReceivablesUnitOfWork {
  insertDocument(d:ReceivablesDocument):Promise<void>;updateDocument(d:ReceivablesDocument,expected:ReceivablesDocumentStatus):Promise<boolean>;
  listDocumentLines(id:string):Promise<readonly ReceivablesDocumentLine[]>;insertDocumentLines(lines:readonly ReceivablesDocumentLine[]):Promise<void>;
  sumPostedAllocations(invoiceId:string):Promise<string>;sumIssuedCredits(invoiceId:string):Promise<string>;sumIssuedCreditForLine(originalLineId:string):Promise<string>;
- findReceiptByIdempotency(scope:AccountingScope,key:string):Promise<ReceivablesReceipt|null>;insertReceipt(r:ReceivablesReceipt):Promise<void>;
+ findFunctionalCurrencyPolicy(scope:AccountingScope,effectiveDate:string):Promise<CurrencyPolicy|null>;assertPostingAccounts(scope:AccountingScope,accountIds:readonly string[],currency:string):Promise<void>;
+ findReceipt(scope:AccountingScope,id:string):Promise<ReceivablesReceipt|null>;findReceiptByIdempotency(scope:AccountingScope,key:string):Promise<ReceivablesReceipt|null>;insertReceipt(r:ReceivablesReceipt):Promise<void>;updateReceipt(r:ReceivablesReceipt,expected:"pending_approval"|"posted"):Promise<boolean>;listReceiptAllocations(receiptId:string):Promise<readonly PaymentAllocation[]>;
  updateAllocationsStatus(receiptId:string,expected:AllocationStatus,next:AllocationStatus):Promise<void>;insertAllocations(a:readonly PaymentAllocation[]):Promise<void>;
  postAccountingCommand(c:AccountingJournalCommand):Promise<AccountingCommandPostResult>;
  appendAuditEvent(e:ReceivablesAuditEvent):Promise<void>;enqueueOutboxEvent(e:{idempotencyKey:string;aggregateId:string;eventType:string;occurredAt:string;payload:Readonly<Record<string,unknown>>}):Promise<void>;

@@ -37,6 +37,12 @@ function receiptCommand(r:ReceivablesReceipt,allocs:readonly PaymentAllocation[]
  for(const invoice of invoices)lines.push(jline(invoice.receivableAccountId!,r.currency,r.currencyPolicyVersion,r.currencyScale,"credit",sum(allocs.filter(a=>a.invoiceId===invoice.id).map(a=>BigInt(a.amountMinor)))));
  return{schemaVersion:1,commandId:r.id+":posting",idempotencyKey:r.idempotencyKey,scope:r.scope,effectiveDate:r.effectiveDate,recordedAt:r.recordedAt,calendarInput:{system:r.calendarSystem,algorithmVersion:r.calendarAlgorithmVersion},source:{module:"accounts_receivable",recordType:"customer_receipt",recordId:r.id},actorId:actor,lines};
 }
+async function assertDocumentPostingReady(u:ReceivablesUnitOfWork,d:ReceivablesDocument,lines:readonly ReceivablesDocumentLine[]):Promise<void>{
+ const functional=await u.findFunctionalCurrencyPolicy(d.scope,d.effectiveDate);
+ if(!functional||functional.currency!==d.currency||functional.version!==d.currencyPolicyVersion||functional.scale!==d.currencyScale)
+  throw new Error("AR posting requires an effective matching functional-currency policy; cross-currency posting is disabled until explicit FX snapshots are implemented.");
+ await u.assertPostingAccounts(d.scope,[d.receivableAccountId!,...lines.flatMap(l=>[l.revenueAccountId,...(l.taxLiabilityAccountId?[l.taxLiabilityAccountId]:[])])],d.currency);
+}
 export class ReceivablesService{
  private readonly now:()=>string;private readonly id:()=>string;
  constructor(private readonly repo:ReceivablesRepository,o:ReceivablesServiceOptions={}){this.now=o.now??(()=>new Date().toISOString());this.id=o.id??(()=>globalThis.crypto.randomUUID());}
@@ -74,7 +80,9 @@ export class ReceivablesService{
  async issueCreditNote(s:AccountingScope,id:string,actor:string){return this.issueSalesDocument(s,id,actor,"credit_note");}
  private async issueSalesDocument(s:AccountingScope,id:string,actor:string,kind:"invoice"|"credit_note"):Promise<ReceivablesDocument>{
   return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||d.kind!==kind)throw new Error("Sales document not found in this accounting scope.");if(d.status!=="draft"&&d.status!=="pending_approval")throw new Error("Only a draft or pending-approval document can be issued.");
-   const result=await u.postAccountingCommand(invoiceCommand(d,await u.listDocumentLines(id),d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
+   const lines=await u.listDocumentLines(id);await assertDocumentPostingReady(u,d,lines);
+   if(kind==="credit_note"&&d.originalDocumentId){const original=await u.findDocument(s,d.originalDocumentId);if(!original)throw new Error("Original invoice is missing.");const originalLines=await u.listDocumentLines(original.id);for(const line of lines){const source=originalLines.find(x=>x.id===line.originalLineId);if(!source||BigInt(await u.sumIssuedCreditForLine(source.id))+documentLineTotal(line)>documentLineTotal(source))throw new Error("Cumulative credit notes cannot exceed the original invoice line.");}}
+   const result=await u.postAccountingCommand(invoiceCommand(d,lines,d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
    if(!await u.updateDocument(next,d.status))throw new Error("Document changed concurrently; retry issuance.");
    if(kind==="credit_note"&&next.status==="issued"&&d.originalDocumentId){const original=await u.findDocument(s,d.originalDocumentId);if(original){const exposure=BigInt(await u.sumPostedAllocations(original.id))+BigInt(await u.sumIssuedCredits(original.id));const originalStatus=exposure>=BigInt(original.totalMinor)?"settled" as const:exposure>0n?"partially_settled" as const:original.status;if(originalStatus!==original.status)await u.updateDocument({...original,status:originalStatus},original.status);}}
    if(kind==="credit_note"&&next.status==="issued"&&d.originalDocumentId){const original=await u.findDocument(s,d.originalDocumentId);if(original){const exposure=BigInt(await u.sumPostedAllocations(original.id))+BigInt(await u.sumIssuedCredits(original.id));const originalStatus=exposure>=BigInt(original.totalMinor)?"settled" as const:exposure>0n?"partially_settled" as const:original.status;if(originalStatus!==original.status)await u.updateDocument({...original,status:originalStatus},original.status);}}
@@ -83,7 +91,9 @@ export class ReceivablesService{
  }
  async resumePendingSalesDocument(s:AccountingScope,id:string,checker:string):Promise<ReceivablesDocument>{
   return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||!["invoice","credit_note"].includes(d.kind)||d.status!=="pending_approval")throw new Error("Pending sales document not found.");
-   const result:AccountingCommandPostResult=await u.postAccountingCommand(invoiceCommand(d,await u.listDocumentLines(id),d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
+   const lines=await u.listDocumentLines(id);await assertDocumentPostingReady(u,d,lines);
+   if(d.kind==="credit_note"&&d.originalDocumentId){const original=await u.findDocument(s,d.originalDocumentId);if(!original)throw new Error("Original invoice is missing.");const originalLines=await u.listDocumentLines(original.id);for(const line of lines){const source=originalLines.find(x=>x.id===line.originalLineId);if(!source||BigInt(await u.sumIssuedCreditForLine(source.id))+documentLineTotal(line)>documentLineTotal(source))throw new Error("Cumulative credit notes cannot exceed the original invoice line.");}}
+   const result:AccountingCommandPostResult=await u.postAccountingCommand(invoiceCommand(d,lines,d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
    if(!await u.updateDocument(next,"pending_approval"))throw new Error("Pending document changed concurrently.");
    await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"document",aggregateId:id,eventType:"sales_document.approval_replayed",actorId:checker,occurredAt:this.now(),metadata:{postingStatus:result.status}});return next;});
  }
@@ -103,11 +113,28 @@ export class ReceivablesService{
     if(BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id))+BigInt(a.amountMinor)>BigInt(d.totalMinor))throw new Error("Allocation exceeds invoice remaining balance.");invoices.push(d);}
    const r:ReceivablesReceipt={id:i.id,scope:i.scope,partyId:i.partyId,documentNumber:i.documentNumber,status:"posted",currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,amountMinor:i.amountMinor,cashAccountId:i.cashAccountId,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,idempotencyKey:i.idempotencyKey,createdBy:i.createdBy};
    const allocs:PaymentAllocation[]=requests.map((a,n)=>({id:this.id(),receiptId:i.id,invoiceId:a.invoiceId,amountMinor:a.amountMinor,status:"pending",idempotencyKey:i.idempotencyKey+":"+n}));
+   const functional=await u.findFunctionalCurrencyPolicy(i.scope,i.effectiveDate);if(!functional||functional.currency!==i.currency||functional.version!==i.currencyPolicyVersion||functional.scale!==i.currencyScale)throw new Error("Receipt posting requires a matching functional-currency policy; cross-currency posting is disabled.");
+   await u.assertPostingAccounts(i.scope,[i.cashAccountId,...invoices.map(x=>x.receivableAccountId!)],i.currency);
    const posting=await u.postAccountingCommand(receiptCommand(r,allocs,invoices,i.createdBy));const saved={...r,status:posting.status==="pending_approval"?"pending_approval" as const:"posted" as const};
    await u.insertReceipt(saved);await u.insertAllocations(allocs);if(posting.status!=="pending_approval"){await u.updateAllocationsStatus(i.id,"pending","posted");
     for(const d of invoices){const paid=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=paid>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}}
    await u.appendAuditEvent({id:this.id(),scope:i.scope,aggregateType:"receipt",aggregateId:i.id,eventType:"receipt."+saved.status,actorId:i.createdBy,occurredAt:this.now(),metadata:{amountMinor:i.amountMinor,allocationCount:allocs.length}});
    await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+i.id,aggregateId:i.id,eventType:"receivables.receipt."+saved.status,occurredAt:this.now(),payload:{receiptId:i.id,amountMinor:i.amountMinor}});return saved;});
+ }
+
+ async resumePendingReceipt(s:AccountingScope,receiptId:string,checker:string):Promise<ReceivablesReceipt>{
+  return this.repo.transaction(async u=>{const r=await u.findReceipt(s,receiptId);if(!r||r.status!=="pending_approval")throw new Error("Pending receipt was not found in this accounting scope.");
+   const allocs=await u.listReceiptAllocations(r.id);if(!allocs.length)throw new Error("Pending receipt has no durable allocations.");
+   const invoices:ReceivablesDocument[]=[];for(const a of allocs){const d=await u.findDocument(s,a.invoiceId);if(!d||d.kind!=="invoice")throw new Error("Receipt allocation references a missing invoice.");invoices.push(d);}
+   const functional=await u.findFunctionalCurrencyPolicy(s,r.effectiveDate);if(!functional||functional.currency!==r.currency||functional.version!==r.currencyPolicyVersion||functional.scale!==r.currencyScale)throw new Error("Receipt functional-currency policy no longer matches.");
+   await u.assertPostingAccounts(s,[r.cashAccountId,...invoices.map(x=>x.receivableAccountId!)],r.currency);
+   const result=await u.postAccountingCommand(receiptCommand(r,allocs,invoices,r.createdBy));if(result.status==="pending_approval")return r;
+   const posted={...r,status:"posted" as const};if(!await u.updateReceipt(posted,"pending_approval"))throw new Error("Receipt approval state changed concurrently.");
+   await u.updateAllocationsStatus(r.id,"pending","posted");
+   for(const d of invoices){const exposure=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=exposure>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}
+   await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"receipt",aggregateId:r.id,eventType:"receipt.approval_recovered_and_posted",actorId:checker,occurredAt:this.now(),metadata:{allocationCount:allocs.length}});
+   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+r.id,aggregateId:r.id,eventType:"receivables.receipt.posted",occurredAt:this.now(),payload:{receiptId:r.id,amountMinor:r.amountMinor}});
+   return posted;});
  }
 }
 function sumLines(i:CreateInvoiceInput):bigint{

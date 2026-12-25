@@ -74,6 +74,17 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   expect(lines.find(l=>l.accountId===expense)?.functionalDebit.minorUnits).toBe("7500");
   expect(lines.find(l=>l.accountId===payable)?.functionalCredit.minorUnits).toBe("7500");
   expect((await service.issueSupplierBill(scope,bill.id,"ap-maker")).status).toBe("issued");
+  const payment=await service.paySupplier({id:"ap-payment-1",scope,partyId:"ap-supplier-1",documentNumber:"PAY-001",currency:"ETB",currencyPolicyVersion:"etb-v1",currencyScale:2,amountMinor:"2500",cashAccountId:cash,effectiveDate:"2026-12-24",recordedAt:"2026-12-24T10:02:00Z",calendarSystem:"GREGORIAN",calendarAlgorithmVersion:"gc-iso-1",idempotencyKey:"ap-payment-idem-001",createdBy:"ap-maker",allocations:[{invoiceId:bill.id,amountMinor:"2500"}]});
+  expect(payment.status).toBe("pending_approval");
+  expect(native.prepare("SELECT status FROM receivables_payment_allocations WHERE receipt_id=?").get(payment.id)).toMatchObject({status:"pending"});
+  approve(payment.id+":posting","ap-payment-checker");
+  expect((await service.resumePendingReceipt(scope,payment.id,"ap-payment-checker")).status).toBe("posted");
+  expect(native.prepare("SELECT status FROM receivables_payment_allocations WHERE receipt_id=?").get(payment.id)).toMatchObject({status:"posted"});
+  expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(bill.id)).toMatchObject({status:"partially_settled"});
+  const paymentJournal=native.prepare("SELECT command_json FROM accounting_posted_journals WHERE idempotency_key=?").get("ap-payment-idem-001") as {command_json:string};
+  const paymentLines=(JSON.parse(paymentJournal.command_json) as {lines:{accountId:string;functionalDebit:{minorUnits:string};functionalCredit:{minorUnits:string}}[]}).lines;
+  expect(paymentLines.find(l=>l.accountId===payable)?.functionalDebit.minorUnits).toBe("2500");
+  expect(paymentLines.find(l=>l.accountId===cash)?.functionalCredit.minorUnits).toBe("2500");
  });
  it("posts credit notes as balanced reversals and reduces the original invoice exposure",async()=>{
   const draft=await makeInvoice("ar-credit-invoice");

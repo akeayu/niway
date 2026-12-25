@@ -14,7 +14,7 @@ class AsyncNodeSqlite implements AsyncSqliteDatabase{
  async transaction<T>(work:(db:AsyncSqliteDatabase)=>Promise<T>):Promise<T>{this.native.exec("BEGIN IMMEDIATE");try{const result=await work(this);this.native.exec("COMMIT");return result;}catch(e){try{this.native.exec("ROLLBACK");}catch{}throw e;}}
  async close():Promise<void>{this.native.close();}
 }
-const migrationIds=["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql","012_receivables_documents.sql","013_payables_supplier_bills.sql"];
+const migrationIds=["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql","012_receivables_documents.sql","013_payables_supplier_bills.sql","014_payables_supplier_payments.sql"];
 const scope={workspaceId:"workspace:business",legalEntityId:"legal:business",accountingBookId:"book:business"};
 describe("Capacitor SQLite AR repository and canonical posting transaction",()=>{
  let native:DatabaseSync;let db:AsyncNodeSqlite;let service:ReceivablesService;let ar:string;let revenue:string;let cash:string;let expense:string;let payable:string;

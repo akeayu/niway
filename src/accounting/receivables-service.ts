@@ -119,7 +119,7 @@ export class ReceivablesService{
    await u.insertReceipt(saved);await u.insertAllocations(allocs);if(posting.status!=="pending_approval"){await u.updateAllocationsStatus(i.id,"pending","posted");
     for(const d of invoices){const paid=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=paid>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}}
    await u.appendAuditEvent({id:this.id(),scope:i.scope,aggregateType:"receipt",aggregateId:i.id,eventType:"receipt."+saved.status,actorId:i.createdBy,occurredAt:this.now(),metadata:{amountMinor:i.amountMinor,allocationCount:allocs.length}});
-   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+i.id,aggregateId:i.id,eventType:"receivables.receipt."+saved.status,occurredAt:this.now(),payload:{receiptId:i.id,amountMinor:i.amountMinor}});return saved;});
+   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+i.id+":"+saved.status,aggregateId:i.id,eventType:"receivables.receipt."+saved.status,occurredAt:this.now(),payload:{receiptId:i.id,amountMinor:i.amountMinor}});return saved;});
  }
 
  async resumePendingReceipt(s:AccountingScope,receiptId:string,checker:string):Promise<ReceivablesReceipt>{
@@ -133,7 +133,7 @@ export class ReceivablesService{
    await u.updateAllocationsStatus(r.id,"pending","posted");
    for(const d of invoices){const exposure=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=exposure>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}
    await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"receipt",aggregateId:r.id,eventType:"receipt.approval_recovered_and_posted",actorId:checker,occurredAt:this.now(),metadata:{allocationCount:allocs.length}});
-   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+r.id,aggregateId:r.id,eventType:"receivables.receipt.posted",occurredAt:this.now(),payload:{receiptId:r.id,amountMinor:r.amountMinor}});
+   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+r.id+":posted",aggregateId:r.id,eventType:"receivables.receipt.posted",occurredAt:this.now(),payload:{receiptId:r.id,amountMinor:r.amountMinor}});
    return posted;});
  }
 }

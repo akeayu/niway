@@ -66,10 +66,10 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   approve(credit.id+":posting","checker-credit-note");
   expect((await service.resumePendingSalesDocument(scope,credit.id,"checker-credit-note")).status).toBe("issued");
   expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(draft.id)).toMatchObject({status:"partially_settled"});
-  const journal=native.prepare("SELECT journal_id FROM accounting_posted_journals ORDER BY rowid DESC LIMIT 1").get() as {journal_id:string};
-  const lines=native.prepare("SELECT debit_minor,credit_minor FROM accounting_posted_journal_lines WHERE journal_id=?").all(journal.journal_id) as {debit_minor:string;credit_minor:string}[];
-  expect(lines.reduce((n,l)=>n+BigInt(l.debit_minor),0n)).toBe(2500n);
-  expect(lines.reduce((n,l)=>n+BigInt(l.credit_minor),0n)).toBe(2500n);
+  const journal=native.prepare("SELECT command_json FROM accounting_posted_journals ORDER BY rowid DESC LIMIT 1").get() as {command_json:string};
+  const lines=(JSON.parse(journal.command_json) as {lines:{functionalDebit:{minorUnits:string};functionalCredit:{minorUnits:string}}[]}).lines;
+  expect(lines.reduce((n,l)=>n+BigInt(l.functionalDebit.minorUnits),0n)).toBe(2500n);
+  expect(lines.reduce((n,l)=>n+BigInt(l.functionalCredit.minorUnits),0n)).toBe(2500n);
  });
  it("rolls back canonical journal, receipt, audit and outbox if the AR document transition fails",async()=>{
   const draft=await makeInvoice("ar-rollback-invoice");

@@ -53,7 +53,7 @@ describe.skipIf(!enabled)("PostgreSQL canonical accounting UoW integration",()=>
   await repo.transaction(async u=>{await u.insertApprovalDecision({decisionId:"pg-uow-decision",commandId:c.commandId,actorId:"pg-checker",outcome:"approved",reason:"independent checker",decidedAt:now,policyVersion:"v1"});});
   const posted=await postAccountingJournalCommand(repo,c,()=>now,{legacyEntityId:"pg-uow-legacy"});
   expect(posted.status).toBe("posted");
-  counts=await pool.query("SELECT (SELECT count(*) FROM accounting_command_receipts WHERE command_id=$1 AND status='posted') receipts,(SELECT count(*) FROM accounting_posted_journals WHERE idempotency_key=$2) journals,(SELECT count(*) FROM accounting_uow_audit_events WHERE aggregate_id=$3) audits,(SELECT count(*) FROM accounting_outbox_events WHERE aggregate_id=$4) outbox",[c.commandId,c.idempotencyKey,"journal-"+c.commandId,"journal-"+c.commandId]);
+  counts=await pool.query("SELECT (SELECT count(*) FROM accounting_command_receipts WHERE command_id=$1 AND status='posted') receipts,(SELECT count(*) FROM accounting_posted_journals WHERE idempotency_key=$2) journals,(SELECT count(*) FROM accounting_uow_audit_events WHERE aggregate_id IN ($1,$3)) audits,(SELECT count(*) FROM accounting_outbox_events WHERE aggregate_id IN ($1,$4)) outbox",[c.commandId,c.idempotencyKey,"journal-"+c.commandId,"journal-"+c.commandId]);
   expect(counts.rows[0]).toMatchObject({receipts:"1",journals:"1",audits:"2",outbox:"2"});
   const replay=await postAccountingJournalCommand(repo,c,()=>now,{legacyEntityId:"pg-uow-legacy"});
   expect(replay.status).toBe("duplicate");

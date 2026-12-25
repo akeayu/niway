@@ -113,5 +113,5 @@ export class ReceivablesService{
 function sumLines(i:CreateInvoiceInput):bigint{
  safeKey(i.idempotencyKey);safeId(i.id,"Invoice ID");safeId(i.partyId,"Party ID");validateDocumentDates(i.issueDate,i.dueDate,i.effectiveDate);
  if(!i.lines.length)throw new Error("An invoice requires at least one line.");for(const l of i.lines)validateDocumentLine({...l,documentId:i.id},i.currency,i.currencyPolicyVersion,i.currencyScale);
- const total=sum(i.lines.map(documentLineTotal));if(total<=0n)throw new Error("Invoice total must be positive.");return total;
+ const total=sum(i.lines.map(l=>documentLineTotal({...l,documentId:i.id})));if(total<=0n)throw new Error("Invoice total must be positive.");return total;
 }

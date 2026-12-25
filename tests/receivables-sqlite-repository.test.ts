@@ -14,10 +14,10 @@ class AsyncNodeSqlite implements AsyncSqliteDatabase{
  async transaction<T>(work:(db:AsyncSqliteDatabase)=>Promise<T>):Promise<T>{this.native.exec("BEGIN IMMEDIATE");try{const result=await work(this);this.native.exec("COMMIT");return result;}catch(e){try{this.native.exec("ROLLBACK");}catch{}throw e;}}
  async close():Promise<void>{this.native.close();}
 }
-const migrationIds=["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql","012_receivables_documents.sql"];
+const migrationIds=["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql","012_receivables_documents.sql","013_payables_supplier_bills.sql"];
 const scope={workspaceId:"workspace:business",legalEntityId:"legal:business",accountingBookId:"book:business"};
 describe("Capacitor SQLite AR repository and canonical posting transaction",()=>{
- let native:DatabaseSync;let db:AsyncNodeSqlite;let service:ReceivablesService;let ar:string;let revenue:string;let cash:string;
+ let native:DatabaseSync;let db:AsyncNodeSqlite;let service:ReceivablesService;let ar:string;let revenue:string;let cash:string;let expense:string;let payable:string;
  beforeEach(async()=>{
   native=new DatabaseSync(":memory:");
   const migrations=await Promise.all(migrationIds.map(async id=>({id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")})));
@@ -30,6 +30,8 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   ar=(native.prepare("SELECT id FROM accounts WHERE entity_id='business' AND code='1100'").get() as {id:string}).id;
   revenue=(native.prepare("SELECT id FROM accounts WHERE entity_id='business' AND code='4000'").get() as {id:string}).id;
   cash=(native.prepare("SELECT id FROM accounts WHERE entity_id='business' AND code='1000'").get() as {id:string}).id;
+  expense=(native.prepare("SELECT id FROM accounts WHERE entity_id='business' AND code='5000'").get() as {id:string}).id;
+  payable=(native.prepare("SELECT id FROM accounts WHERE entity_id='business' AND code='2000'").get() as {id:string}).id;
   let n=0;service=new ReceivablesService(new CapacitorSqliteReceivablesRepository(db,()=>"2026-12-24T10:00:00Z"),{now:()=>"2026-12-24T10:00:00Z",id:()=> "ar-event-"+(++n)});
  });
  afterEach(async()=>{await db.close();});
@@ -56,6 +58,22 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   expect(native.prepare("SELECT status FROM receivables_payment_allocations WHERE receipt_id=?").get(receipt.id)).toMatchObject({status:"posted"});
   expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(draft.id)).toMatchObject({status:"partially_settled"});
   expect(native.prepare("SELECT COUNT(*) AS n FROM accounting_posted_journals").get()).toMatchObject({n:2});
+ });
+ it("creates and posts supplier bills through the shared document and canonical posting UoW",async()=>{
+  await service.createParty({id:"ap-supplier-1",scope,kind:"supplier",displayName:"Example Supplier",createdBy:"ap-maker"});
+  const bill=await service.createSupplierBill({id:"ap-bill-1",scope,partyId:"ap-supplier-1",documentNumber:"BILL-001",issueDate:"2026-12-24",dueDate:"2027-01-23",effectiveDate:"2026-12-24",recordedAt:"2026-12-24T10:00:00Z",calendarSystem:"GREGORIAN",calendarAlgorithmVersion:"gc-iso-1",currency:"ETB",currencyPolicyVersion:"etb-v1",currencyScale:2,idempotencyKey:"ap-bill-idem-001",createdBy:"ap-maker",payableAccountId:payable,lines:[{id:"ap-bill-line-1",description:"Office supplies",netAmount:{currency:"ETB" as any,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"7500"},expenseAccountId:expense}]});
+  expect(bill.kind).toBe("supplier_bill");expect(bill.status).toBe("draft");
+  expect((await service.issueSupplierBill(scope,bill.id,"ap-maker")).status).toBe("pending_approval");
+  expect(native.prepare("SELECT COUNT(*) AS n FROM accounting_posted_journals").get()).toMatchObject({n:0});
+  approve(bill.id+":posting","ap-checker");
+  expect((await service.resumePendingSalesDocument(scope,bill.id,"ap-checker")).status).toBe("issued");
+  const stored=native.prepare("SELECT payable_account_id,status FROM receivables_documents WHERE document_id=?").get(bill.id) as {payable_account_id:string;status:string};
+  expect(stored).toMatchObject({payable_account_id:payable,status:"issued"});
+  const journal=native.prepare("SELECT command_json FROM accounting_posted_journals WHERE idempotency_key=?").get("ap-bill-idem-001") as {command_json:string};
+  const lines=(JSON.parse(journal.command_json) as {lines:{accountId:string;functionalDebit:{minorUnits:string};functionalCredit:{minorUnits:string}}[]}).lines;
+  expect(lines.find(l=>l.accountId===expense)?.functionalDebit.minorUnits).toBe("7500");
+  expect(lines.find(l=>l.accountId===payable)?.functionalCredit.minorUnits).toBe("7500");
+  expect((await service.issueSupplierBill(scope,bill.id,"ap-maker")).status).toBe("issued");
  });
  it("posts credit notes as balanced reversals and reduces the original invoice exposure",async()=>{
   const draft=await makeInvoice("ar-credit-invoice");

@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { PostgresAccountingRepository } from "../src/accounting/postgres-repository.js";
 import { postAccountingJournalCommand } from "../src/accounting/posting-service.js";
 import type { AccountingJournalCommand,AccountingScope } from "../src/accounting/contracts.js";
+import type { CurrencyCode } from "../src/domain/money.js";
 
 const enabled=Boolean(process.env.DATABASE_URL);
 describe.skipIf(!enabled)("PostgreSQL canonical accounting UoW integration",()=>{
@@ -16,8 +17,8 @@ describe.skipIf(!enabled)("PostgreSQL canonical accounting UoW integration",()=>
   calendarInput:{system:"GREGORIAN",algorithmVersion:"gc-iso-1"},
   source:{module:"integration",recordType:"journal",recordId:id},actorId:actor,
   lines:[
-   {accountId:"pg-cash",transactionDebit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},transactionCredit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},functionalDebit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},functionalCredit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},dimensions:{account:"cash"}},
-   {accountId:"pg-revenue",transactionDebit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},transactionCredit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},functionalDebit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},functionalCredit:{currency:"ETB",currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},dimensions:{account:"revenue"}}
+   {accountId:"pg-cash",transactionDebit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},transactionCredit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},functionalDebit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},functionalCredit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},dimensions:{account:"cash"}},
+   {accountId:"pg-revenue",transactionDebit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},transactionCredit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},functionalDebit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"0"},functionalCredit:{currency:"ETB" as CurrencyCode,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"1200"},dimensions:{account:"revenue"}}
   ]
  });
  beforeAll(async()=>{
@@ -38,7 +39,7 @@ describe.skipIf(!enabled)("PostgreSQL canonical accounting UoW integration",()=>
   await pool.query("INSERT INTO accounts(id,entity_id,currency,is_active,is_posting) VALUES('pg-cash','pg-uow-legacy','ETB',1,1),('pg-revenue','pg-uow-legacy','ETB',1,1)");
   await repo.transaction(async u=>{
    await u.insertLegacyEntityBookMapping({legacyEntityId:"pg-uow-legacy",scope,mappingVersion:"v1",verifiedAt:now,verifiedBy:"pg-verifier"});
-   await u.insertCurrencyPolicy({currency:"ETB",version:"etb-v1",scale:2,roundingMode:"half_up",effectiveFrom:"2020-01-01"});
+   await u.insertCurrencyPolicy({currency:"ETB" as CurrencyCode,version:"etb-v1",scale:2,roundingMode:"half_up",effectiveFrom:"2020-01-01"});
    await u.insertFiscalPeriod({periodId:"pg-uow-period",scope,startDate:"2026-01-01",endDate:"2026-12-31",status:"open",version:1,updatedAt:now});
    await u.insertApprovalPolicy({policyId:"pg-uow-policy",version:"v1",scope,requireMakerChecker:true,minimumApprovals:1,allowSelfApproval:false,effectiveFrom:"2020-01-01"});
   });

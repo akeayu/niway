@@ -96,7 +96,7 @@ export class ReceivablesService{
  private makeDoc(i:CreateInvoiceInput|CreateCreditNoteInput,kind:"invoice"|"credit_note",total:string,original?:string,ar?:string):ReceivablesDocument{
   const key=safeKey(i.idempotencyKey);safeId(i.id,"Document ID");safeId(i.partyId,"Party ID");validateDocumentDates(i.issueDate,i.dueDate,i.effectiveDate);
   if(!i.documentNumber.trim()||!i.createdBy.trim()||!i.currencyPolicyVersion.trim()||!/^[A-Z]{3}$/.test(i.currency)||!Number.isInteger(i.currencyScale)||i.currencyScale<0||i.currencyScale>6)throw new Error("Document number, creator or currency precision policy is invalid.");
-  const receivable=kind==="invoice"?(i as CreateInvoiceInput).receivableAccountId:ar;if(kind!=="supplier_bill"&&!receivable?.trim())throw new Error("Receivable control account is required.");
+  const receivable=kind==="invoice"?(i as CreateInvoiceInput).receivableAccountId:ar;if(!receivable?.trim())throw new Error("Receivable control account is required.");
   return{id:i.id,scope:i.scope,kind,partyId:i.partyId,documentNumber:i.documentNumber,status:"draft",issueDate:i.issueDate,dueDate:i.dueDate,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,totalMinor:total,idempotencyKey:key,createdBy:i.createdBy,...(receivable?{receivableAccountId:receivable}:{}),...(original?{originalDocumentId:original}:{}),...(i.memo?{memo:i.memo}:{})};
  }
  async issueInvoice(s:AccountingScope,id:string,actor:string){return this.issueSalesDocument(s,id,actor,"invoice");}

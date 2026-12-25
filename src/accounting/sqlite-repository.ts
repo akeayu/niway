@@ -223,7 +223,7 @@ export class NodeSqliteAccountingRepository implements AccountingRepository {
   async transaction<T>(work:(unit:AccountingUnitOfWork)=>Promise<T>):Promise<T> {
     let release!:()=>void; const turn=new Promise<void>(resolve=>{release=resolve;});
     const previous=this.tail; this.tail=previous.then(()=>turn); await previous;
-    const exec:Executor={
+    const exec:AccountingSqliteExecutor={
       run:async(sql,v=[])=>Number(this.db.prepare(sql).run(...v).changes),
       get:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).get(...v) as T|null,
       all:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).all(...v) as T[]

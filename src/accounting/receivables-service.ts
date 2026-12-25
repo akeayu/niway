@@ -1,6 +1,6 @@
 import type { AccountingJournalCommand, AccountingScope, CurrencyAmount } from "./contracts.js";
 import type { AccountingCommandPostResult } from "./posting-service.js";
-import { documentLineTotal, validateDocumentDates, validateDocumentLine, validateParty, type BusinessParty, type PaymentAllocation, type ReceivablesDocument, type ReceivablesDocumentLine, type ReceivablesReceipt, type ReceivablesRepository } from "./receivables-contracts.js";
+import { documentLineTotal, validateDocumentDates, validateDocumentLine, validateParty, type BusinessParty, type PaymentAllocation, type ReceivablesDocument, type ReceivablesDocumentLine, type ReceivablesReceipt, type ReceivablesRepository, type ReceivablesUnitOfWork } from "./receivables-contracts.js";
 
 export interface CreatePartyInput extends Omit<BusinessParty,"createdAt"|"status">{readonly status?:"active"|"inactive";}
 export interface CreateInvoiceInput {

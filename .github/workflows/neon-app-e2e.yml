@@ -36,7 +36,7 @@ jobs:
             echo "::error::NEON_API_KEY repository secret is missing."
             exit 1
           fi
-          DATABASE_URL="$(npx --yes neon@latest connection-string niway-app-e2e --project-id "$NEON_PROJECT_ID" --database-name niway --role-name niway_owner --ssl require)"
+          DATABASE_URL="$(npx --yes neon@latest connection-string niway-app-e2e-r2 --project-id "$NEON_PROJECT_ID" --database-name niway --role-name niway_owner --ssl require)"
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::Neon returned an empty test-branch connection string."
             exit 1

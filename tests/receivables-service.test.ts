@@ -16,8 +16,10 @@ class MemoryRepo implements ReceivablesRepository {
    sumPostedAllocations:async id=>this.allocs.filter(a=>a.invoiceId===id&&a.status==="posted").reduce((n,a)=>n+BigInt(a.amountMinor),0n).toString(),
    sumIssuedCredits:async id=>[...this.docs.values()].filter(d=>d.kind==="credit_note"&&d.originalDocumentId===id&&d.status==="issued").reduce((n,d)=>n+BigInt(d.totalMinor),0n).toString(),
    sumIssuedCreditForLine:async _id=>"0",
+   findFunctionalCurrencyPolicy:async()=>({currency:"ETB" as any,version:"etb-v1",scale:2,roundingMode:"half_even",effectiveFrom:"2026-01-01"}),assertPostingAccounts:async()=>{},
+   findReceipt:async(_s,id)=>this.receipts.get(id)??null,
    findReceiptByIdempotency:async(_s,key)=>[...this.receipts.values()].find(r=>r.idempotencyKey===key)??null,
-   insertReceipt:async r=>{this.receipts.set(r.id,r);},updateAllocationsStatus:async(id,expected,next)=>{this.allocs=this.allocs.map(a=>a.receiptId===id&&a.status===expected?{...a,status:next}:a);},
+   insertReceipt:async r=>{this.receipts.set(r.id,r);},updateReceipt:async(r,expected)=>{const p=this.receipts.get(r.id);if(!p||p.status!==expected)return false;this.receipts.set(r.id,r);return true;},listReceiptAllocations:async id=>this.allocs.filter(a=>a.receiptId===id),updateAllocationsStatus:async(id,expected,next)=>{this.allocs=this.allocs.map(a=>a.receiptId===id&&a.status===expected?{...a,status:next}:a);},
    insertAllocations:async a=>{this.allocs.push(...a);},
    postAccountingCommand:async c=>{this.commands.push(c);return this.pending?{status:"pending_approval",receipt:{}} as AccountingCommandPostResult:{status:"posted",receipt:{},journal:null} as AccountingCommandPostResult;},
    appendAuditEvent:async e=>{this.audits.push(e);},enqueueOutboxEvent:async()=>{}

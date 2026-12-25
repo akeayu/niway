@@ -588,23 +588,24 @@ export class FinanceService {
         lines:payload.entry.lines.map(line=>({accountId:line.accountId,currency:currencyCode(line.currency),debitMinor:BigInt(line.debitMinor),creditMinor:BigInt(line.creditMinor),...(line.memo?{memo:line.memo}:{})}))
       };
     }else{
-      if(payload.version!==1||payload.intent.entityId!==command.entity_id||await sha256Hex(JSON.stringify(payload.intent))!==command.payload_hash)
+      const transactionPayload=payload as StoredTransactionCommand;
+      if(transactionPayload.version!==1||transactionPayload.intent.entityId!==command.entity_id||await sha256Hex(JSON.stringify(transactionPayload.intent))!==command.payload_hash)
         throw new Error("Stored transaction command failed its integrity check.");
       const {intent}=payload;
       entityId=intent.entityId;
       entry={
-        id:payload.journalEntryId,entityId:intent.entityId,idempotencyKey:command.idempotency_key,
-        effectiveDate:intent.effectiveDate,recordedAt:payload.recordedAt,
+        id:transactionPayload.journalEntryId,entityId:intent.entityId,idempotencyKey:command.idempotency_key,
+        effectiveDate:intent.effectiveDate,recordedAt:transactionPayload.recordedAt,
         calendarSystem:intent.calendarSystem??"GREGORIAN",calendarAlgorithmVersion:intent.calendarSystem==="ETHIOPIAN"?"ec-jdn-beyene-kudlek-1":"gc-iso-1",
         sourceReference:"MYFIN_UI:"+JSON.stringify({type:intent.type,category:intent.category,note:intent.note}),
         lines:intent.type==="income"?[
           {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
-          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
+          {accountId:transactionPayload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
         ]:intent.type==="expense"?[
-          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
+          {accountId:transactionPayload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
           {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
         ]:[
-          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
+          {accountId:transactionPayload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
           {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
         ]
       };

@@ -55,6 +55,22 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(draft.id)).toMatchObject({status:"partially_settled"});
   expect(native.prepare("SELECT COUNT(*) AS n FROM accounting_posted_journals").get()).toMatchObject({n:2});
  });
+ it("posts credit notes as balanced reversals and reduces the original invoice exposure",async()=>{
+  const draft=await makeInvoice("ar-credit-invoice");
+  expect((await service.issueInvoice(scope,draft.id,"maker-1")).status).toBe("pending_approval");
+  approve(draft.id+":posting","checker-credit-invoice");
+  expect((await service.resumePendingSalesDocument(scope,draft.id,"checker-credit-invoice")).status).toBe("issued");
+  const credit=await service.createCreditNote({id:"ar-credit-note-1",scope,partyId:"ar-customer-1",documentNumber:"CN-001",issueDate:"2026-12-24",dueDate:"2026-12-24",effectiveDate:"2026-12-24",recordedAt:"2026-12-24T10:03:00Z",calendarSystem:"GREGORIAN",calendarAlgorithmVersion:"gc-iso-1",currency:"ETB",currencyPolicyVersion:"etb-v1",currencyScale:2,idempotencyKey:"ar-credit-note-idem-1",createdBy:"maker-1",originalInvoiceId:draft.id,lines:[{id:"ar-credit-line-1",originalLineId:"ar-credit-invoice-line-1",description:"Service credit",netAmount:{currency:"ETB" as any,currencyPolicyVersion:"etb-v1",scale:2,minorUnits:"2500"},revenueAccountId:revenue}]});
+  expect(credit.status).toBe("draft");
+  expect((await service.issueCreditNote(scope,credit.id,"maker-1")).status).toBe("pending_approval");
+  approve(credit.id+":posting","checker-credit-note");
+  expect((await service.resumePendingSalesDocument(scope,credit.id,"checker-credit-note")).status).toBe("issued");
+  expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(draft.id)).toMatchObject({status:"partially_settled"});
+  const journal=native.prepare("SELECT journal_id FROM accounting_posted_journals ORDER BY rowid DESC LIMIT 1").get() as {journal_id:string};
+  const lines=native.prepare("SELECT debit_minor,credit_minor FROM accounting_posted_journal_lines WHERE journal_id=?").all(journal.journal_id) as {debit_minor:string;credit_minor:string}[];
+  expect(lines.reduce((n,l)=>n+BigInt(l.debit_minor),0n)).toBe(2500n);
+  expect(lines.reduce((n,l)=>n+BigInt(l.credit_minor),0n)).toBe(2500n);
+ });
  it("rolls back canonical journal, receipt, audit and outbox if the AR document transition fails",async()=>{
   const draft=await makeInvoice("ar-rollback-invoice");
   native.prepare("UPDATE accounting_approval_policies SET require_maker_checker=0,minimum_approvals=0,allow_self_approval=1 WHERE policy_id='ar-policy'").run();

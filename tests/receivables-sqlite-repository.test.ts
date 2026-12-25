@@ -45,11 +45,13 @@ describe("Capacitor SQLite AR repository and canonical posting transaction",()=>
   expect(native.prepare("SELECT COUNT(*) AS n FROM accounting_posted_journals").get()).toMatchObject({n:0});
   approve(draft.id+":posting","checker-1");
   expect((await service.resumePendingSalesDocument(scope,draft.id,"checker-1")).status).toBe("issued");
+  expect((await service.issueInvoice(scope,draft.id,"maker-1")).status).toBe("issued");
   expect(native.prepare("SELECT COUNT(*) AS n FROM accounting_posted_journals").get()).toMatchObject({n:1});
   const receipt=await service.receivePayment({id:"ar-receipt-1",scope,partyId:"ar-customer-1",documentNumber:"RCT-001",currency:"ETB",currencyPolicyVersion:"etb-v1",currencyScale:2,amountMinor:"4000",cashAccountId:cash,effectiveDate:"2026-12-24",recordedAt:"2026-12-24T10:02:00Z",calendarSystem:"GREGORIAN",calendarAlgorithmVersion:"gc-iso-1",idempotencyKey:"ar-receipt-idem-001",createdBy:"maker-1",allocations:[{invoiceId:draft.id,amountMinor:"4000"}]});
   expect(receipt.status).toBe("pending_approval");
   expect(native.prepare("SELECT status FROM receivables_payment_allocations WHERE receipt_id=?").get(receipt.id)).toMatchObject({status:"pending"});
   approve(receipt.id+":posting","checker-2");
+  expect((await service.resumePendingReceipt(scope,receipt.id,"checker-2")).status).toBe("posted");
   expect((await service.resumePendingReceipt(scope,receipt.id,"checker-2")).status).toBe("posted");
   expect(native.prepare("SELECT status FROM receivables_payment_allocations WHERE receipt_id=?").get(receipt.id)).toMatchObject({status:"posted"});
   expect(native.prepare("SELECT status FROM receivables_documents WHERE document_id=?").get(draft.id)).toMatchObject({status:"partially_settled"});

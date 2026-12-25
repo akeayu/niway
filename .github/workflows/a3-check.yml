@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened]
     branches:
       - feat/a3-ci-validation-base
+      - feat/accounting-unit-of-work-policy-guards
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -21,6 +21,7 @@ export interface ReceivePaymentInput {
   readonly idempotencyKey:string;readonly createdBy:string;
   readonly allocations:readonly {readonly invoiceId:string;readonly amountMinor:string}[];
 }
+export type PaySupplierInput=ReceivePaymentInput;
 export interface ReceivablesServiceOptions{readonly now?:()=>string;readonly id?:()=>string;}
 const safeKey=(v:string)=>{const k=v.trim();if(!/^[A-Za-z0-9:_-]{8,128}$/.test(k))throw new Error("A stable 8–128 character idempotency key is required.");return k;};
 const safeId=(v:string,l:string)=>{if(!/^[A-Za-z0-9:_-]{2,128}$/.test(v))throw new Error(l+" is invalid.");};
@@ -42,10 +43,11 @@ function supplierBillCommand(d:ReceivablesDocument,ls:readonly ReceivablesDocume
  for(const l of ls)lines.push(jline(l.expenseAccountId!,d.currency,d.currencyPolicyVersion,d.currencyScale,"debit",BigInt(l.netAmount.minorUnits)));
  return{schemaVersion:1,commandId:d.id+":posting",idempotencyKey:d.idempotencyKey,scope:d.scope,effectiveDate:d.effectiveDate,recordedAt:d.recordedAt,calendarInput:{system:d.calendarSystem,algorithmVersion:d.calendarAlgorithmVersion},source:{module:"accounts_payable",recordType:"supplier_bill",recordId:d.id,documentId:d.id},actorId,lines};
 }
-function receiptCommand(r:ReceivablesReceipt,allocs:readonly PaymentAllocation[],invoices:readonly ReceivablesDocument[],actor:string):AccountingJournalCommand{
- const total=sum(allocs.map(a=>BigInt(a.amountMinor))),lines=[jline(r.cashAccountId,r.currency,r.currencyPolicyVersion,r.currencyScale,"debit",total)];
- for(const invoice of invoices)lines.push(jline(invoice.receivableAccountId!,r.currency,r.currencyPolicyVersion,r.currencyScale,"credit",sum(allocs.filter(a=>a.invoiceId===invoice.id).map(a=>BigInt(a.amountMinor)))));
- return{schemaVersion:1,commandId:r.id+":posting",idempotencyKey:r.idempotencyKey,scope:r.scope,effectiveDate:r.effectiveDate,recordedAt:r.recordedAt,calendarInput:{system:r.calendarSystem,algorithmVersion:r.calendarAlgorithmVersion},source:{module:"accounts_receivable",recordType:"customer_receipt",recordId:r.id},actorId:actor,lines};
+function receiptCommand(r:ReceivablesReceipt,allocs:readonly PaymentAllocation[],documents:readonly ReceivablesDocument[],actor:string):AccountingJournalCommand{
+ const direction=r.direction??"customer_receipt",total=sum(allocs.map(a=>BigInt(a.amountMinor)));
+ const lines=[jline(r.cashAccountId,r.currency,r.currencyPolicyVersion,r.currencyScale,direction==="supplier_payment"?"credit":"debit",total)];
+ for(const document of documents){const amount=sum(allocs.filter(a=>a.invoiceId===document.id).map(a=>BigInt(a.amountMinor)));const account=direction==="supplier_payment"?document.payableAccountId!:document.receivableAccountId!;lines.push(jline(account,r.currency,r.currencyPolicyVersion,r.currencyScale,direction==="supplier_payment"?"debit":"credit",amount));}
+ return{schemaVersion:1,commandId:r.id+":posting",idempotencyKey:r.idempotencyKey,scope:r.scope,effectiveDate:r.effectiveDate,recordedAt:r.recordedAt,calendarInput:{system:r.calendarSystem,algorithmVersion:r.calendarAlgorithmVersion},source:{module:direction==="supplier_payment"?"accounts_payable":"accounts_receivable",recordType:direction,recordId:r.id},actorId:actor,lines};
 }
 async function assertDocumentPostingReady(u:ReceivablesUnitOfWork,d:ReceivablesDocument,lines:readonly ReceivablesDocumentLine[]):Promise<void>{
  const functional=await u.findFunctionalCurrencyPolicy(d.scope,d.effectiveDate);
@@ -124,39 +126,69 @@ export class ReceivablesService{
   if(!reason.trim())throw new Error("A reason is required to void a draft.");return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||!["invoice","credit_note","supplier_bill"].includes(d.kind)||d.status!=="draft")throw new Error("Only an unissued sales draft can be voided; issued documents require a credit note.");
    const next={...d,status:"voided" as const};if(!await u.updateDocument(next,"draft"))throw new Error("Document changed concurrently.");await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"document",aggregateId:id,eventType:"document.voided",actorId:actor,occurredAt:this.now(),metadata:{reason}});return next;});
  }
- async receivePayment(i:ReceivePaymentInput):Promise<ReceivablesReceipt>{
-  safeKey(i.idempotencyKey);safeId(i.id,"Receipt ID");positive(i.amountMinor,"Receipt amount");if(!i.documentNumber.trim()||!i.cashAccountId.trim()||!i.createdBy.trim())throw new Error("Receipt number, cash account and creator are required.");validateDocumentDates(i.effectiveDate,i.effectiveDate,i.effectiveDate);if(!Number.isFinite(Date.parse(i.recordedAt))||!/(Z|[+-]\\d{2}:\\d{2})$/.test(i.recordedAt))throw new Error("Receipt recordedAt requires UTC or an explicit offset.");if(!i.allocations.length)throw new Error("A receipt requires at least one invoice allocation.");
+ async receivePayment(i:ReceivePaymentInput):Promise<ReceivablesReceipt>{return this.recordSettlement(i,"customer_receipt");}
+ async paySupplier(i:PaySupplierInput):Promise<ReceivablesReceipt>{return this.recordSettlement(i,"supplier_payment");}
+ private async recordSettlement(i:ReceivePaymentInput,direction:"customer_receipt"|"supplier_payment"):Promise<ReceivablesReceipt>{
+  safeKey(i.idempotencyKey);safeId(i.id,"Settlement ID");positive(i.amountMinor,"Settlement amount");
+  if(!i.documentNumber.trim()||!i.cashAccountId.trim()||!i.createdBy.trim())throw new Error("Settlement number, cash/bank account and creator are required.");
+  validateDocumentDates(i.effectiveDate,i.effectiveDate,i.effectiveDate);
+  if(!Number.isFinite(Date.parse(i.recordedAt))||!/(Z|[+-]\\d{2}:\\d{2})$/.test(i.recordedAt))throw new Error("Settlement recordedAt requires UTC or an explicit offset.");
+  if(!i.allocations.length)throw new Error("A settlement requires at least one document allocation.");
   for(const a of i.allocations)positive(a.amountMinor,"Allocation amount");
-  const allocated=sum(i.allocations.map(a=>BigInt(a.amountMinor)));if(allocated!==BigInt(i.amountMinor))throw new Error("For this release, the full receipt must be allocated; unapplied customer advances require a separately configured liability account.");
-  const grouped=new Map<string,bigint>();for(const a of i.allocations)grouped.set(a.invoiceId,(grouped.get(a.invoiceId)??0n)+BigInt(a.amountMinor));const requests=[...grouped.entries()].map(([invoiceId,n])=>({invoiceId,amountMinor:n.toString()}));
-  return this.repo.transaction(async u=>{const prior=await u.findReceiptByIdempotency(i.scope,i.idempotencyKey);if(prior){const priorAllocations=(await u.listReceiptAllocations(prior.id)).map(a=>({invoiceId:a.invoiceId,amountMinor:a.amountMinor})).sort((a,b)=>a.invoiceId.localeCompare(b.invoiceId));const expected=[...requests].sort((a,b)=>a.invoiceId.localeCompare(b.invoiceId));if(prior.id!==i.id||prior.partyId!==i.partyId||prior.documentNumber!==i.documentNumber||prior.amountMinor!==i.amountMinor||prior.currency!==i.currency||prior.currencyPolicyVersion!==i.currencyPolicyVersion||prior.currencyScale!==i.currencyScale||prior.cashAccountId!==i.cashAccountId||prior.effectiveDate!==i.effectiveDate||!same(priorAllocations,expected))throw new Error("Receipt idempotency key conflicts with different receipt or allocation content.");return prior;}
-   const p=await u.findParty(i.scope,i.partyId);if(!p||p.status!=="active"||!(p.kind==="customer"||p.kind==="both"))throw new Error("An active customer party is required.");
-   const invoices:ReceivablesDocument[]=[];for(const a of requests){const d=await u.findDocument(i.scope,a.invoiceId);if(!d||d.kind!=="invoice"||!["issued","partially_settled"].includes(d.status))throw new Error("Allocation target must be an issued, unsettled invoice in this scope.");
-    if(d.partyId!==i.partyId||d.currency!==i.currency||d.currencyPolicyVersion!==i.currencyPolicyVersion||d.currencyScale!==i.currencyScale)throw new Error("Payment party and currency precision must match every invoice.");
-    if(BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id))+BigInt(a.amountMinor)>BigInt(d.totalMinor))throw new Error("Allocation exceeds invoice remaining balance.");invoices.push(d);}
-   const r:ReceivablesReceipt={id:i.id,scope:i.scope,partyId:i.partyId,documentNumber:i.documentNumber,status:"posted",currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,amountMinor:i.amountMinor,cashAccountId:i.cashAccountId,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,idempotencyKey:i.idempotencyKey,createdBy:i.createdBy};
+  const allocated=sum(i.allocations.map(a=>BigInt(a.amountMinor)));
+  if(allocated!==BigInt(i.amountMinor))throw new Error("Unapplied receipts/payments require a separately configured advance liability/asset account and are not accepted in this release.");
+  const grouped=new Map<string,bigint>();for(const a of i.allocations)grouped.set(a.invoiceId,(grouped.get(a.invoiceId)??0n)+BigInt(a.amountMinor));
+  const requests=[...grouped.entries()].map(([invoiceId,n])=>({invoiceId,amountMinor:n.toString()}));
+  return this.repo.transaction(async u=>{
+   const prior=await u.findReceiptByIdempotency(i.scope,i.idempotencyKey);
+   if(prior){
+    const priorAllocations=(await u.listReceiptAllocations(prior.id)).map(a=>({invoiceId:a.invoiceId,amountMinor:a.amountMinor})).sort((a,b)=>a.invoiceId.localeCompare(b.invoiceId));
+    const expected=[...requests].sort((a,b)=>a.invoiceId.localeCompare(b.invoiceId));
+    if(prior.id!==i.id||prior.direction!==(direction)||prior.partyId!==i.partyId||prior.documentNumber!==i.documentNumber||prior.amountMinor!==i.amountMinor||prior.currency!==i.currency||prior.currencyPolicyVersion!==i.currencyPolicyVersion||prior.currencyScale!==i.currencyScale||prior.cashAccountId!==i.cashAccountId||prior.effectiveDate!==i.effectiveDate||!same(priorAllocations,expected))throw new Error("Settlement idempotency key conflicts with different payment or allocation content.");
+    return prior;
+   }
+   const p=await u.findParty(i.scope,i.partyId);
+   const requiredParty=direction==="supplier_payment"?"supplier":"customer";
+   if(!p||p.status!=="active"||!(p.kind===requiredParty||p.kind==="both"))throw new Error("An active "+requiredParty+" party is required.");
+   const documents:ReceivablesDocument[]=[];
+   for(const a of requests){
+    const d=await u.findDocument(i.scope,a.invoiceId),requiredKind=direction==="supplier_payment"?"supplier_bill":"invoice";
+    if(!d||d.kind!==requiredKind||!["issued","partially_settled"].includes(d.status))throw new Error("Allocation target must be an issued, unsettled "+requiredKind+" in this scope.");
+    const control=direction==="supplier_payment"?d.payableAccountId:d.receivableAccountId;
+    if(d.partyId!==i.partyId||d.currency!==i.currency||d.currencyPolicyVersion!==i.currencyPolicyVersion||d.currencyScale!==i.currencyScale||!control)throw new Error("Settlement party, control account and currency precision must match every document.");
+    if(BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id))+BigInt(a.amountMinor)>BigInt(d.totalMinor))throw new Error("Allocation exceeds document remaining balance.");
+    documents.push(d);
+   }
+   const r:ReceivablesReceipt={id:i.id,scope:i.scope,partyId:i.partyId,documentNumber:i.documentNumber,status:"posted",direction,currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,amountMinor:i.amountMinor,cashAccountId:i.cashAccountId,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,idempotencyKey:i.idempotencyKey,createdBy:i.createdBy};
    const allocs:PaymentAllocation[]=requests.map((a,n)=>({id:this.id(),receiptId:i.id,invoiceId:a.invoiceId,amountMinor:a.amountMinor,status:"pending",idempotencyKey:i.idempotencyKey+":"+n}));
-   const functional=await u.findFunctionalCurrencyPolicy(i.scope,i.effectiveDate);if(!functional||functional.currency!==i.currency||functional.version!==i.currencyPolicyVersion||functional.scale!==i.currencyScale)throw new Error("Receipt posting requires a matching functional-currency policy; cross-currency posting is disabled.");
-   await u.assertPostingAccounts(i.scope,[i.cashAccountId,...invoices.map(x=>x.receivableAccountId!)],i.currency);
-   const posting=await u.postAccountingCommand(receiptCommand(r,allocs,invoices,i.createdBy));const saved={...r,status:posting.status==="pending_approval"?"pending_approval" as const:"posted" as const};
-   await u.insertReceipt(saved);await u.insertAllocations(allocs);if(posting.status!=="pending_approval"){await u.updateAllocationsStatus(i.id,"pending","posted");
-    for(const d of invoices){const paid=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=paid>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}}
-   await u.appendAuditEvent({id:this.id(),scope:i.scope,aggregateType:"receipt",aggregateId:i.id,eventType:"receipt."+saved.status,actorId:i.createdBy,occurredAt:this.now(),metadata:{amountMinor:i.amountMinor,allocationCount:allocs.length}});
-   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+i.id+":"+saved.status,aggregateId:i.id,eventType:"receivables.receipt."+saved.status,occurredAt:this.now(),payload:{receiptId:i.id,amountMinor:i.amountMinor}});return saved;});
+   const functional=await u.findFunctionalCurrencyPolicy(i.scope,i.effectiveDate);
+   if(!functional||functional.currency!==i.currency||functional.version!==i.currencyPolicyVersion||functional.scale!==i.currencyScale)throw new Error("Settlement posting requires a matching functional-currency policy; cross-currency posting is disabled.");
+   const controlAccounts=documents.map(x=>direction==="supplier_payment"?x.payableAccountId!:x.receivableAccountId!);
+   await u.assertPostingAccounts(i.scope,[i.cashAccountId,...controlAccounts],i.currency);
+   const posting=await u.postAccountingCommand(receiptCommand(r,allocs,documents,i.createdBy));
+   const saved={...r,status:posting.status==="pending_approval"?"pending_approval" as const:"posted" as const};
+   await u.insertReceipt(saved);await u.insertAllocations(allocs);
+   if(posting.status!=="pending_approval"){
+    await u.updateAllocationsStatus(i.id,"pending","posted");
+    for(const d of documents){const paid=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=paid>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Document settlement state changed concurrently.");}
+   }
+   await u.appendAuditEvent({id:this.id(),scope:i.scope,aggregateType:"receipt",aggregateId:i.id,eventType:direction+"."+saved.status,actorId:i.createdBy,occurredAt:this.now(),metadata:{amountMinor:i.amountMinor,allocationCount:allocs.length}});
+   await u.enqueueOutboxEvent({idempotencyKey:direction+":"+i.id+":"+saved.status,aggregateId:i.id,eventType:"accounting."+direction+"."+saved.status,occurredAt:this.now(),payload:{settlementId:i.id,amountMinor:i.amountMinor}});
+   return saved;
+  });
  }
-
  async resumePendingReceipt(s:AccountingScope,receiptId:string,checker:string):Promise<ReceivablesReceipt>{
   return this.repo.transaction(async u=>{const r=await u.findReceipt(s,receiptId);if(!r)throw new Error("Receipt was not found in this accounting scope.");if(r.status==="posted")return r;
    const allocs=await u.listReceiptAllocations(r.id);if(!allocs.length)throw new Error("Pending receipt has no durable allocations.");
-   const invoices:ReceivablesDocument[]=[];for(const a of allocs){const d=await u.findDocument(s,a.invoiceId);if(!d||d.kind!=="invoice")throw new Error("Receipt allocation references a missing invoice.");invoices.push(d);}
+   const direction=r.direction??"customer_receipt";const invoices:ReceivablesDocument[]=[];for(const a of allocs){const d=await u.findDocument(s,a.invoiceId);const expectedKind=direction==="supplier_payment"?"supplier_bill":"invoice";if(!d||d.kind!==expectedKind)throw new Error("Settlement allocation references a missing "+expectedKind+".");invoices.push(d);}
    const functional=await u.findFunctionalCurrencyPolicy(s,r.effectiveDate);if(!functional||functional.currency!==r.currency||functional.version!==r.currencyPolicyVersion||functional.scale!==r.currencyScale)throw new Error("Receipt functional-currency policy no longer matches.");
-   await u.assertPostingAccounts(s,[r.cashAccountId,...invoices.map(x=>x.receivableAccountId!)],r.currency);
+   await u.assertPostingAccounts(s,[r.cashAccountId,...invoices.map(x=>direction==="supplier_payment"?x.payableAccountId!:x.receivableAccountId!)],r.currency);
    const result=await u.postAccountingCommand(receiptCommand(r,allocs,invoices,r.createdBy));if(result.status==="pending_approval")return r;
    const posted={...r,status:"posted" as const};if(!await u.updateReceipt(posted,"pending_approval"))throw new Error("Receipt approval state changed concurrently.");
    await u.updateAllocationsStatus(r.id,"pending","posted");
    for(const d of invoices){const exposure=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=exposure>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}
-   await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"receipt",aggregateId:r.id,eventType:"receipt.approval_recovered_and_posted",actorId:checker,occurredAt:this.now(),metadata:{allocationCount:allocs.length}});
-   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+r.id+":posted",aggregateId:r.id,eventType:"receivables.receipt.posted",occurredAt:this.now(),payload:{receiptId:r.id,amountMinor:r.amountMinor}});
+   await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"receipt",aggregateId:r.id,eventType:direction+".approval_recovered_and_posted",actorId:checker,occurredAt:this.now(),metadata:{allocationCount:allocs.length}});
+   await u.enqueueOutboxEvent({idempotencyKey:direction+":"+r.id+":posted",aggregateId:r.id,eventType:"accounting."+direction+".posted",occurredAt:this.now(),payload:{receiptId:r.id,amountMinor:r.amountMinor}});
    return posted;});
  }
 }

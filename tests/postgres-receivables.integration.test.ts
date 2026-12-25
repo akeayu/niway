@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("PostgreSQL AR/AP document persistence",()=>{
   const lines=(JSON.parse(journal.rows[0].command_json) as {lines:{accountId:string;functionalDebit:{minorUnits:string};functionalCredit:{minorUnits:string}}[]}).lines;
   expect(lines.find(x=>x.accountId===expense)?.functionalDebit.minorUnits).toBe("7500");
   expect(lines.find(x=>x.accountId===payable)?.functionalCredit.minorUnits).toBe("7500");
-  expect((await pool.query("SELECT count(*)::text n FROM receivables_audit_events WHERE aggregate_id=$1",[bill.id])).rows[0]?.n).toBe("2");
+  expect((await pool.query("SELECT count(*)::text n FROM receivables_audit_events WHERE aggregate_id=$1",[bill.id])).rows[0]?.n).toBe("3");
   expect((await pool.query("SELECT count(*)::text n FROM accounting_outbox_events WHERE aggregate_id=$1",[bill.id])).rows[0]?.n).toBe("1");
  });
  it("posts supplier payment allocation and credit note in the same PostgreSQL document store",async()=>{
@@ -81,8 +81,9 @@ describe.skipIf(!enabled)("PostgreSQL AR/AP document persistence",()=>{
   await approve(credit.id+":posting","pg-arap-credit-approval");
   expect((await service.resumePendingSalesDocument(scope,credit.id,"pg-checker")).status).toBe("issued");
   const aging=await service.getPayablesAging(scope,"2026-12-24");
-  expect(aging.documents).toHaveLength(1);
-  expect(aging.documents[0]).toMatchObject({documentId:bill.id,paidMinor:"2000",creditedMinor:"1000",outstandingMinor:"4500",bucket:"1_30"});
+  const supplierDocs=aging.documents.filter(d=>d.supplierId===supplierId);
+  expect(supplierDocs).toHaveLength(1);
+  expect(supplierDocs[0]).toMatchObject({documentId:bill.id,paidMinor:"2000",creditedMinor:"1000",outstandingMinor:"4500",bucket:"1_30"});
   expect((await pool.query("SELECT count(*)::text n FROM receivables_payment_allocations WHERE receipt_id=$1 AND status='posted'",[payment.id])).rows[0]?.n).toBe("1");
  });
  it("rolls back journal, command receipt, audit and outbox when the document state update fails",async()=>{

@@ -1,0 +1,91 @@
+name: NIWAY API container smoke
+on:
+  push:
+    branches:
+      - feat/api-runtime-container-hosting
+concurrency:
+  group: niway-api-container-hosting
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  api-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: odd-hall-91269591
+    steps:
+      - name: Checkout hosting preparation branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install NIWAY dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build API container without publishing
+        run: docker build --pull --tag niway-api:ci .
+      - name: Resolve isolated Neon E2E branch connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${NEON_API_KEY}" ]; then
+            echo "::error::NEON_API_KEY repository secret is missing."
+            exit 1
+          fi
+          DATABASE_URL="$(npx --yes neon@latest connection-string niway-app-e2e-r3 --project-id "$NEON_PROJECT_ID" --database-name niway --role-name niway_owner --ssl verify-full)"
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Neon returned an empty E2E connection string."
+            exit 1
+          fi
+          echo "::add-mask::$DATABASE_URL"
+          echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+          echo "Resolved isolated Neon E2E connection (masked)."
+      - name: Run container and verify health and migration ledger
+        shell: bash
+        env:
+          NODE_ENV: development
+          PORT: "8080"
+          AUTH_TOKEN_SECRET: ci-only-auth-token-secret-32-bytes-minimum
+          CHALLENGE_CODE_PEPPER: ci-only-challenge-code-pepper-32-bytes-min
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "587"
+          SMTP_SECURE: "false"
+          SMTP_USER: ci-test-user
+          SMTP_PASSWORD: ci-test-password
+          SMTP_FROM: no-reply@niway.test
+        run: |
+          set -euo pipefail
+          docker run --detach --name niway-api-ci -p 8080:8080 \
+            --env DATABASE_URL --env NODE_ENV --env PORT \
+            --env AUTH_TOKEN_SECRET --env CHALLENGE_CODE_PEPPER \
+            --env SMTP_HOST --env SMTP_PORT --env SMTP_SECURE --env SMTP_USER \
+            --env SMTP_PASSWORD --env SMTP_FROM \
+            --env API_HOST=0.0.0.0 niway-api:ci
+          trap 'docker rm --force niway-api-ci >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:8080/health; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::Container did not become healthy."
+            docker logs --tail 60 niway-api-ci
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import { Pool } from "pg";
+          const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+          try {
+            const result = await pool.query("SELECT count(*)::int AS migration_count FROM myfin_schema_migrations");
+            const count = result.rows[0]?.migration_count;
+            if (count !== 2) throw new Error("Expected two startup migrations; found " + count);
+            console.log("Container health passed; isolated Neon branch has " + count + " expected migrations.");
+          } finally {
+            await pool.end();
+          }
+          NODE

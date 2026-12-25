@@ -35,5 +35,5 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run PostgreSQL accounting transaction contract tests
-        run: npx vitest run tests/postgres-accounting.integration.test.ts
+      - name: Run PostgreSQL canonical accounting and AR/AP integration tests sequentially
+        run: npx vitest run tests/postgres-accounting.integration.test.ts tests/postgres-receivables.integration.test.ts --maxWorkers=1 --minWorkers=1

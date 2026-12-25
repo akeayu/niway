@@ -24,6 +24,8 @@ jobs:
           node-version: 22
       - name: Install NIWAY dependencies
         run: npm install --no-audit --no-fund
+      - name: Build production API container (no push)
+        run: docker build --pull --tag niway-api:ci .
       - name: Resolve isolated Neon E2E branch connection
         shell: bash
         run: |
@@ -56,9 +58,13 @@ jobs:
           SMTP_FROM: no-reply@myfin.test
         run: |
           set -euo pipefail
-          npm run start:api > /tmp/niway-api.log 2>&1 &
-          api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+          docker run --rm --detach --name niway-api-ci -p 8080:8080 \
+            --env DATABASE_URL --env NODE_ENV --env PORT --env API_HOST \
+            --env AUTH_TOKEN_SECRET --env CHALLENGE_CODE_PEPPER \
+            --env SMTP_HOST --env SMTP_PORT --env SMTP_SECURE --env SMTP_USER \
+            --env SMTP_PASSWORD --env SMTP_FROM \
+            niway-api:ci > /tmp/niway-api-container-id
+          trap 'docker rm --force niway-api-ci >/dev/null 2>&1 || true' EXIT
           ready=0
           for attempt in $(seq 1 30); do
             if curl --silent --show-error --fail http://127.0.0.1:8080/health; then
@@ -69,7 +75,7 @@ jobs:
           done
           if [ "$ready" -ne 1 ]; then
             echo "::error::NIWAY API did not become healthy against the isolated Neon branch."
-            tail -n 40 /tmp/niway-api.log
+            docker logs --tail 40 niway-api-ci
             exit 1
           fi
           node --input-type=module <<'NODE'

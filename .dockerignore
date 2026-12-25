@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+dist
+coverage
+.android
+android
+.gradle
+*.apk
+*.aab
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store

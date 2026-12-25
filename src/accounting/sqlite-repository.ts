@@ -157,22 +157,30 @@ function makeUnit(db: Executor): AccountingUnitOfWork {
       const j=p.journal, c=p.command;
       if(j.entityId!==p.legacyEntityId||c.entityId!==p.legacyEntityId||j.id!==c.journalEntryId||j.idempotencyKey!==c.idempotencyKey)
         throw new Error("Legacy finance posting identity does not match its command.");
-      const existing=await db.get<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,status,posted_at,content_hash FROM journal_entries WHERE entity_id=? AND idempotency_key=?",[j.entityId,j.idempotencyKey]);
+      const existing=await db.get<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash FROM journal_entries WHERE entity_id=? AND idempotency_key=?",[j.entityId,j.idempotencyKey]);
       if(existing){
-        if(existing.id!==j.id||existing.entity_id!==j.entityId||existing.idempotency_key!==j.idempotencyKey||existing.effective_date!==j.effectiveDate||existing.recorded_at!==j.recordedAt||existing.calendar_system!==j.calendarSystem||existing.calendar_algorithm_version!==j.calendarAlgorithmVersion||existing.source_reference!==j.sourceReference||existing.status!=="posted"||existing.content_hash!==j.contentHash)
+        if(existing.id!==j.id||existing.entity_id!==j.entityId||existing.idempotency_key!==j.idempotencyKey||existing.effective_date!==j.effectiveDate||existing.recorded_at!==j.recordedAt||existing.calendar_system!==j.calendarSystem||existing.calendar_algorithm_version!==j.calendarAlgorithmVersion||existing.source_reference!==j.sourceReference||existing.reverses_entry_id!==(j.reversesEntryId??null)||existing.status!=="posted"||existing.content_hash!==j.contentHash)
           conflict("Legacy posted journal");
         const lines=await db.all<any>("SELECT account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
         const expected=[...j.lines].map((line,index)=>({id:j.id+":"+index,account_id:line.accountId,currency:line.currency,debit_minor:line.debitMinor,credit_minor:line.creditMinor,memo:line.memo??null}));
         const actual=await db.all<any>("SELECT id,account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor,memo FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.id]);
         if(!same(actual,expected))conflict("Legacy journal lines");
       } else {
+        if(j.reversesEntryId){
+          const original=await db.get<any>("SELECT id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",[j.reversesEntryId,j.entityId]);
+          if(!original)throw new Error("A correction reversal must reference an existing posted journal in the same entity.");
+          const originalLines=await db.all<any>("SELECT account_id,currency,CAST(debit_minor AS TEXT) debit_minor,CAST(credit_minor AS TEXT) credit_minor FROM journal_lines WHERE journal_entry_id=? ORDER BY id",[j.reversesEntryId]);
+          const expected=originalLines.map(line=>({account_id:line.account_id,currency:line.currency,debit_minor:line.credit_minor,credit_minor:line.debit_minor}));
+          const actual=j.lines.map(line=>({account_id:line.accountId,currency:line.currency,debit_minor:line.debitMinor,credit_minor:line.creditMinor}));
+          if(!same(actual,expected))throw new Error("Correction reversal lines must exactly invert the original posted journal.");
+        }
         for(const line of j.lines){
-          const account=await db.get<any>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1 AND is_posting=1",[line.accountId,j.entityId,line.currency]);
+          const account=await db.get<any>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_posting=1"+(j.reversesEntryId?"":" AND is_active=1"),[line.accountId,j.entityId,line.currency]);
           if(!account)throw new Error("Legacy finance posting account is missing, inactive, non-posting, or outside its entity.");
         }
         const byId=await db.get<any>("SELECT id FROM journal_entries WHERE id=?",[j.id]);
         if(byId)conflict("Legacy journal ID");
-        await db.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?, ?,NULL,'draft',NULL,NULL)",[j.id,j.entityId,j.idempotencyKey,j.effectiveDate,j.recordedAt,j.calendarSystem,j.calendarAlgorithmVersion,j.sourceReference]);
+        await db.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",[j.id,j.entityId,j.idempotencyKey,j.effectiveDate,j.recordedAt,j.calendarSystem,j.calendarAlgorithmVersion,j.sourceReference,j.reversesEntryId??null]);
         for(const [index,line] of j.lines.entries()){
           await db.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",[j.id+":"+index,j.id,j.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo??null]);
         }

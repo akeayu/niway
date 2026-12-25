@@ -246,6 +246,7 @@ export interface LegacyFinancePosting {
     readonly calendarAlgorithmVersion: string;
     readonly sourceReference: string;
     readonly postedAt: string;
+    readonly reversesEntryId?: string;
     readonly contentHash: string;
     readonly lines: readonly { readonly accountId: string; readonly currency: CurrencyCode; readonly debitMinor: string; readonly creditMinor: string; readonly memo?: string }[];
   };

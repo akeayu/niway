@@ -40,6 +40,21 @@ interface StoredTransactionCommand {
   readonly recordedAt: string;
   readonly counterpartAccountId: string;
 }
+interface StoredReversalCommand {
+  readonly version: 1;
+  readonly kind: "reversal";
+  readonly entityId: FinanceEntity;
+  readonly originalEntryId: string;
+  readonly entry: {
+    readonly id: string;
+    readonly effectiveDate: string;
+    readonly recordedAt: string;
+    readonly calendarSystem: "ETHIOPIAN" | "GREGORIAN";
+    readonly calendarAlgorithmVersion: string;
+    readonly sourceReference: string;
+    readonly lines: readonly { readonly accountId: string; readonly currency: string; readonly debitMinor: string; readonly creditMinor: string; readonly memo?: string }[];
+  };
+}
 interface FinanceCommandRow {
   readonly command_id: string;
   readonly entity_id: string;
@@ -508,151 +523,126 @@ export class FinanceService {
   /** Correct a posted record by adding an immutable, balanced reversal. */
   async reverseTransaction(entityId:FinanceEntity,entryId:string,effectiveDate:string,idempotencyKey:string):Promise<PostedJournalEntry>{
     const key=validateIdempotencyKey(idempotencyKey),date=validateEffectiveDate(effectiveDate);
+    const existingCommand=(await this.db.query<FinanceCommandRow>(
+      "SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",[key]
+    ))[0];
+    if(existingCommand){
+      const stored=JSON.parse(existingCommand.payload_json) as StoredReversalCommand;
+      if(existingCommand.entity_id!==entityId||stored.kind!=="reversal"||stored.originalEntryId!==entryId)
+        throw new Error("This idempotency key is already bound to a different finance command.");
+      if(existingCommand.status==="rejected")throw new Error("This correction reversal command was rejected.");
+      return this.processStoredCommand(existingCommand);
+    }
     const rows=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",[entryId,entityId]);
     if(!rows[0])throw new Error("The selected posted transaction was not found in this workspace.");
     const original=await this.readPosted(this.db,rows[0]);
-    const replay=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
-    if(replay[0]){
-      if(replay[0].reverses_entry_id!==entryId)throw new Error("This idempotency key is already bound to a different ledger command.");
-      return this.readPosted(this.db,replay[0]);
-    }
     const prior=await this.db.query<{id:string}>("SELECT id FROM journal_entries WHERE reverses_entry_id=? AND status='posted' LIMIT 1",[entryId]);
     if(prior.length)throw new Error("This transaction already has a posted correction reversal.");
-    let originalType:"income"|"expense"|"transfer";
     try{
       const meta=JSON.parse(original.sourceReference.slice("MYFIN_UI:".length)) as {type:string};
       if(meta.type!=="income"&&meta.type!=="expense"&&meta.type!=="transfer")throw new Error("Unsupported transaction type.");
-      originalType=meta.type;
     }catch{throw new Error("Only MYFIN app transactions can be corrected here.");}
-    const reversalType=originalType==="income"?"expense":originalType==="expense"?"income":"transfer";
     const digest=await sha256Hex(entityId+":"+entryId+":"+key);
-    const reversal:JournalEntryInput={
-      id:"reversal_"+digest.slice(0,48),entityId,idempotencyKey:key,effectiveDate:date,recordedAt:NOW(),
-      calendarSystem:original.calendarSystem,calendarAlgorithmVersion:original.calendarAlgorithmVersion,
-      sourceReference:"MYFIN_UI:"+JSON.stringify({type:reversalType,category:"Correction reversal",note:"Reversal of "+entryId}),
-      reversesEntryId:entryId,
-      lines:original.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.creditMinor,creditMinor:line.debitMinor,memo:"Correction reversal"}))
+    const now=NOW();
+    const candidate:StoredReversalCommand={
+      version:1,kind:"reversal",entityId,originalEntryId:entryId,
+      entry:{
+        id:"reversal_"+digest.slice(0,48),effectiveDate:date,recordedAt:now,
+        calendarSystem:original.calendarSystem,calendarAlgorithmVersion:original.calendarAlgorithmVersion,
+        sourceReference:"MYFIN_UI:"+JSON.stringify({type:"reversal",category:"Correction reversal",note:"Reversal of "+entryId}),
+        lines:original.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.creditMinor.toString(),creditMinor:line.debitMinor.toString(),memo:"Correction reversal"}))
+      }
     };
-    return (await postJournalEntry(reversal,this.ledgerRepository(true))).entry;
+    const payloadJson=JSON.stringify(candidate),payloadHash=await sha256Hex(payloadJson),commandId=ID();
+    let command:FinanceCommandRow;
+    try{
+      command=await this.db.transaction(async connection=>{
+        const raced=(await connection.query<FinanceCommandRow>("SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",[key]))[0];
+        if(raced)return raced;
+        await connection.run("INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at,last_error_code) VALUES(?,?,?,'transaction.reverse',?,?,'pending',NULL,?,?,NULL)",[commandId,entityId,key,payloadJson,payloadHash,now,now]);
+        return {command_id:commandId,entity_id:entityId,idempotency_key:key,payload_json:payloadJson,payload_hash:payloadHash,status:"pending",journal_entry_id:null};
+      });
+    }catch(error){
+      const raced=(await this.db.query<FinanceCommandRow>("SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",[key]))[0];
+      if(!raced)throw error;
+      command=raced;
+    }
+    const stored=JSON.parse(command.payload_json) as StoredReversalCommand;
+    if(command.entity_id!==entityId||stored.kind!=="reversal"||stored.originalEntryId!==entryId||command.payload_hash!==await sha256Hex(command.payload_json))
+      throw new Error("Correction reversal idempotency key conflicts with a different command.");
+    return this.processStoredCommand(command);
   }
 
   private async processStoredCommand(command: FinanceCommandRow): Promise<PostedJournalEntry> {
-    const payload = JSON.parse(command.payload_json) as StoredTransactionCommand;
-    if (payload.version !== 1 || payload.intent.entityId !== command.entity_id ||
-        await sha256Hex(JSON.stringify(payload.intent)) !== command.payload_hash) {
-      throw new Error("Stored transaction command failed its integrity check.");
+    const payload=JSON.parse(command.payload_json) as StoredTransactionCommand|StoredReversalCommand;
+    let entityId:FinanceEntity,entry:JournalEntryInput;
+    if("kind" in payload&&payload.kind==="reversal"){
+      if(payload.version!==1||payload.entityId!==command.entity_id||await sha256Hex(command.payload_json)!==command.payload_hash)
+        throw new Error("Stored correction reversal command failed its integrity check.");
+      entityId=payload.entityId;
+      entry={
+        id:payload.entry.id,entityId,idempotencyKey:command.idempotency_key,
+        effectiveDate:payload.entry.effectiveDate,recordedAt:payload.entry.recordedAt,
+        calendarSystem:payload.entry.calendarSystem,calendarAlgorithmVersion:payload.entry.calendarAlgorithmVersion,
+        sourceReference:payload.entry.sourceReference,reversesEntryId:payload.originalEntryId,
+        lines:payload.entry.lines.map(line=>({accountId:line.accountId,currency:currencyCode(line.currency),debitMinor:BigInt(line.debitMinor),creditMinor:BigInt(line.creditMinor),...(line.memo?{memo:line.memo}:{})}))
+      };
+    }else{
+      if(payload.version!==1||payload.intent.entityId!==command.entity_id||await sha256Hex(JSON.stringify(payload.intent))!==command.payload_hash)
+        throw new Error("Stored transaction command failed its integrity check.");
+      const {intent}=payload;
+      entityId=intent.entityId;
+      entry={
+        id:payload.journalEntryId,entityId:intent.entityId,idempotencyKey:command.idempotency_key,
+        effectiveDate:intent.effectiveDate,recordedAt:payload.recordedAt,
+        calendarSystem:intent.calendarSystem??"GREGORIAN",calendarAlgorithmVersion:intent.calendarSystem==="ETHIOPIAN"?"ec-jdn-beyene-kudlek-1":"gc-iso-1",
+        sourceReference:"MYFIN_UI:"+JSON.stringify({type:intent.type,category:intent.category,note:intent.note}),
+        lines:intent.type==="income"?[
+          {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
+          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
+        ]:intent.type==="expense"?[
+          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
+          {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
+        ]:[
+          {accountId:payload.counterpartAccountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:BigInt(intent.amountMinor),creditMinor:0n,memo:intent.category},
+          {accountId:intent.accountId,currency:intent.currency as JournalEntryInput["lines"][number]["currency"],debitMinor:0n,creditMinor:BigInt(intent.amountMinor),...(intent.note?{memo:intent.note}:{})}
+        ]
+      };
     }
-    const { intent } = payload;
-    const entry: JournalEntryInput = {
-      id: payload.journalEntryId, entityId: intent.entityId, idempotencyKey: command.idempotency_key,
-      effectiveDate: intent.effectiveDate, recordedAt: payload.recordedAt,
-      calendarSystem: intent.calendarSystem ?? "GREGORIAN", calendarAlgorithmVersion: intent.calendarSystem === "ETHIOPIAN" ? "ec-jdn-beyene-kudlek-1" : "gc-iso-1",
-      sourceReference: "MYFIN_UI:" + JSON.stringify({ type: intent.type, category: intent.category, note: intent.note }),
-      lines: intent.type === "income" ? [
-        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
-        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
-      ] : intent.type === "expense" ? [
-        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
-        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
-      ] : [
-        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
-        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
-      ]
-    };
-
-    const currency = currencyCode(intent.currency);
-    const context = await this.accountingRepository.transaction(async unit => {
-      const mapping = await unit.findLegacyEntityBookMapping(intent.entityId);
-      if (!mapping) throw new Error("Legacy finance entity has no explicitly verified accounting book mapping; posting is blocked.");
-      const baseCurrency = await unit.findLegacyEntityBaseCurrency(intent.entityId);
-      if (!baseCurrency || baseCurrency !== currency) {
-        throw new Error("Legacy finance posting requires a persisted FX snapshot when transaction currency differs from the entity base currency.");
-      }
-      const policy = await unit.findEffectiveCurrencyPolicy(currency, intent.effectiveDate);
-      if (!policy) throw new Error("No effective persisted currency precision policy exists for " + currency + "; posting is blocked.");
-      return { scope: mapping.scope, policy };
+    const currency=currencyCode(entry.lines[0]?.currency??"");
+    if(entry.lines.some(line=>line.currency!==currency))throw new Error("A legacy finance journal cannot mix transaction currencies without explicit FX conversion.");
+    const context=await this.accountingRepository.transaction(async unit=>{
+      const mapping=await unit.findLegacyEntityBookMapping(entityId);
+      if(!mapping)throw new Error("Legacy finance entity has no explicitly verified accounting book mapping; posting is blocked.");
+      const baseCurrency=await unit.findLegacyEntityBaseCurrency(entityId);
+      if(!baseCurrency||baseCurrency!==currency)throw new Error("Legacy finance posting requires a persisted FX snapshot when transaction currency differs from the entity base currency.");
+      const policy=await unit.findEffectiveCurrencyPolicy(currency,entry.effectiveDate);
+      if(!policy)throw new Error("No effective persisted currency precision policy exists for "+currency+"; posting is blocked.");
+      return {scope:mapping.scope,policy};
     });
-
-    const amount = (minorUnits: bigint) => ({
-      currency,
-      currencyPolicyVersion: context.policy.version,
-      scale: context.policy.scale,
-      minorUnits: minorUnits.toString()
-    });
-    const accountingCommand: AccountingJournalCommand = {
-      schemaVersion: 1,
-      commandId: command.command_id,
-      idempotencyKey: command.idempotency_key,
-      scope: context.scope,
-      effectiveDate: entry.effectiveDate,
-      recordedAt: entry.recordedAt,
-      calendarInput: {
-        system: entry.calendarSystem === "ETHIOPIAN" ? "ETHIOPIAN" : "GREGORIAN",
-        algorithmVersion: entry.calendarAlgorithmVersion
-      },
-      source: { module: "finance", recordType: "transaction", recordId: entry.id },
-      actorId: "system:local-finance-service",
-      lines: entry.lines.map(line => ({
-        accountId: line.accountId,
-        transactionDebit: amount(line.debitMinor),
-        transactionCredit: amount(line.creditMinor),
-        functionalDebit: amount(line.debitMinor),
-        functionalCredit: amount(line.creditMinor),
-        dimensions: {},
-        ...(line.memo ? { memo: line.memo } : {})
-      }))
+    const amount=(minorUnits:bigint)=>({currency,currencyPolicyVersion:context.policy.version,scale:context.policy.scale,minorUnits:minorUnits.toString()});
+    const accountingCommand:AccountingJournalCommand={
+      schemaVersion:1,commandId:command.command_id,idempotencyKey:command.idempotency_key,scope:context.scope,
+      effectiveDate:entry.effectiveDate,recordedAt:entry.recordedAt,
+      calendarInput:{system:entry.calendarSystem==="ETHIOPIAN"?"ETHIOPIAN":"GREGORIAN",algorithmVersion:entry.calendarAlgorithmVersion},
+      source:{module:"finance",recordType:entry.reversesEntryId?"transaction_reversal":"transaction",recordId:entry.id},
+      actorId:"system:local-finance-service",...(entry.reversesEntryId?{reversalOfJournalId:entry.reversesEntryId}:{}),
+      lines:entry.lines.map(line=>({accountId:line.accountId,transactionDebit:amount(line.debitMinor),transactionCredit:amount(line.creditMinor),functionalDebit:amount(line.debitMinor),functionalCredit:amount(line.creditMinor),dimensions:{},...(line.memo?{memo:line.memo}:{})}))
     };
-    const postedAt = NOW();
-    const contentHash = await journalEntryContentHash(entry);
-    const legacyPosting: LegacyFinancePosting = {
-      legacyEntityId: intent.entityId,
-      journal: {
-        id: entry.id,
-        entityId: entry.entityId,
-        idempotencyKey: entry.idempotencyKey,
-        effectiveDate: entry.effectiveDate,
-        recordedAt: entry.recordedAt,
-        calendarSystem: entry.calendarSystem,
-        calendarAlgorithmVersion: entry.calendarAlgorithmVersion,
-        sourceReference: entry.sourceReference,
-        postedAt,
-        contentHash,
-        lines: entry.lines.map(line => ({
-          accountId: line.accountId,
-          currency: line.currency,
-          debitMinor: line.debitMinor.toString(),
-          creditMinor: line.creditMinor.toString(),
-          ...(line.memo ? { memo: line.memo } : {})
-        }))
-      },
-      command: {
-        commandId: command.command_id,
-        entityId: command.entity_id,
-        idempotencyKey: command.idempotency_key,
-        payloadHash: command.payload_hash,
-        journalEntryId: entry.id,
-        updatedAt: postedAt
-      }
+    const postedAt=NOW(),contentHash=await journalEntryContentHash(entry);
+    const legacyPosting:LegacyFinancePosting={
+      legacyEntityId:entityId,
+      journal:{id:entry.id,entityId:entry.entityId,idempotencyKey:entry.idempotencyKey,effectiveDate:entry.effectiveDate,recordedAt:entry.recordedAt,calendarSystem:entry.calendarSystem,calendarAlgorithmVersion:entry.calendarAlgorithmVersion,sourceReference:entry.sourceReference,postedAt,contentHash,...(entry.reversesEntryId?{reversesEntryId:entry.reversesEntryId}:{}),lines:entry.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.debitMinor.toString(),creditMinor:line.creditMinor.toString(),...(line.memo?{memo:line.memo}:{})}))},
+      command:{commandId:command.command_id,entityId:command.entity_id,idempotencyKey:command.idempotency_key,payloadHash:command.payload_hash,journalEntryId:entry.id,updatedAt:postedAt}
     };
-    const result = await postAccountingJournalCommand(
-      this.accountingRepository,
-      accountingCommand,
-      () => postedAt,
-      { legacyEntityId: intent.entityId, legacyFinancePosting: legacyPosting }
-    );
-    if (result.status === "pending_approval") {
-      await this.db.run(
-        "UPDATE finance_commands SET last_error_code='AWAITING_APPROVAL',updated_at=? WHERE command_id=? AND status='pending'",
-        [postedAt, command.command_id]
-      );
+    const result=await postAccountingJournalCommand(this.accountingRepository,accountingCommand,()=>postedAt,{legacyEntityId:entityId,legacyFinancePosting:legacyPosting});
+    if(result.status==="pending_approval"){
+      await this.db.run("UPDATE finance_commands SET last_error_code='AWAITING_APPROVAL',updated_at=? WHERE command_id=? AND status='pending'",[postedAt,command.command_id]);
       throw new FinanceCommandPendingApprovalError(command.command_id);
     }
-    const rows = await this.db.query<any>(
-      "SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",
-      [entry.id, intent.entityId]
-    );
-    if (!rows[0]) throw new Error("Accounting command posted without its corresponding legacy finance journal.");
-    return this.readPosted(this.db, rows[0]);
+    const rows=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",[entry.id,entityId]);
+    if(!rows[0])throw new Error("Accounting command posted without its corresponding legacy finance journal.");
+    return this.readPosted(this.db,rows[0]);
   }
 
   async listTransactions(entityId: FinanceEntity): Promise<readonly FinanceTransaction[]> {

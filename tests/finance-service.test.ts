@@ -40,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql","008_accounting_audit_events.sql","009_legacy_entity_book_mapping.sql","010_accounting_uow_and_posting_guards.sql","011_finance_reversal_commands.sql","012_receivables_documents.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);

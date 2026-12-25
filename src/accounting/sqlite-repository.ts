@@ -10,8 +10,8 @@ import {
 import type { SqliteDatabase } from "../storage/sqlite.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 
-type SqlValue = string | number | bigint | null;
-interface Executor {
+export type SqlValue = string | number | bigint | null;
+export interface AccountingSqliteExecutor {
   run(sql: string, values?: readonly SqlValue[]): Promise<number>;
   get<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<T | null>;
   all<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<readonly T[]>;
@@ -35,7 +35,7 @@ function mapPolicy(r: any): CurrencyPolicy {
 function mapFx(r: any): ExchangeRateSnapshot {
   return {id:r.id,baseCurrency:r.base_currency,quoteCurrency:r.quote_currency,numerator:r.numerator,denominator:r.denominator,source:r.source,observedAt:r.observed_at,capturedAt:r.captured_at};
 }
-function makeUnit(db: Executor): AccountingUnitOfWork {
+export function makeAccountingUnitOfWork(db: AccountingSqliteExecutor): AccountingUnitOfWork {
   return {
     async findLegacyEntityBookMapping(id) {
       const r=await db.get<any>("SELECT legacy_entity_id,workspace_id,legal_entity_id,branch_id,accounting_book_id,mapping_version,verified_at,verified_by FROM accounting_legacy_entity_book_mappings WHERE legacy_entity_id=?",[id]);
@@ -223,14 +223,14 @@ export class NodeSqliteAccountingRepository implements AccountingRepository {
   async transaction<T>(work:(unit:AccountingUnitOfWork)=>Promise<T>):Promise<T> {
     let release!:()=>void; const turn=new Promise<void>(resolve=>{release=resolve;});
     const previous=this.tail; this.tail=previous.then(()=>turn); await previous;
-    const exec:Executor={
+    const exec:AccountingSqliteExecutor={
       run:async(sql,v=[])=>Number(this.db.prepare(sql).run(...v).changes),
       get:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).get(...v) as T|null,
       all:async<T extends object>(sql:string,v:readonly SqlValue[]=[])=>this.db.prepare(sql).all(...v) as T[]
     };
     try {
       this.db.exec("BEGIN IMMEDIATE");
-      const result=await work(makeUnit(exec));
+      const result=await work(makeAccountingUnitOfWork(exec));
       this.db.exec("COMMIT"); return result;
     } catch(error) {
       try{this.db.exec("ROLLBACK");}catch{/* preserve transaction failure */}
@@ -243,7 +243,7 @@ export class NodeSqliteAccountingRepository implements AccountingRepository {
 export class CapacitorSqliteAccountingRepository implements AccountingRepository {
   constructor(private readonly db: AsyncSqliteDatabase) {}
   transaction<T>(work:(unit:AccountingUnitOfWork)=>Promise<T>):Promise<T> {
-    return this.db.transaction(connection=>work(makeUnit({
+    return this.db.transaction(connection=>work(makeAccountingUnitOfWork({
       run:async(sql,v=[]) => (await connection.run(sql,v)).changes,
       get:async<T extends object>(sql:string,v:readonly SqlValue[]=[]) => (await connection.query<T>(sql,v))[0]??null,
       all:async<T extends object>(sql:string,v:readonly SqlValue[]=[]) => connection.query<T>(sql,v)

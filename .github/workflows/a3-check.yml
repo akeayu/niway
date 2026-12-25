@@ -4,7 +4,11 @@ on:
     types: [opened, synchronize, reopened]
     branches:
       - feat/a3-ci-validation-base
+      - feat/accounting-unit-of-work-policy-guards
   workflow_dispatch: {}
+concurrency:
+  group: niway-accounting-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

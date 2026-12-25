@@ -1,0 +1,39 @@
+name: NIWAY PostgreSQL accounting integration
+on:
+  push:
+    branches:
+      - feat/ar-invoice-lifecycle
+concurrency:
+  group: niway-accounting-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  postgres-accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: niway
+          POSTGRES_PASSWORD: integration-only
+          POSTGRES_DB: niway_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U niway -d niway_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://niway:integration-only@127.0.0.1:5432/niway_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run PostgreSQL canonical accounting and AR/AP integration tests sequentially
+        run: npx vitest run tests/postgres-accounting.integration.test.ts tests/postgres-receivables.integration.test.ts --maxWorkers=1 --minWorkers=1

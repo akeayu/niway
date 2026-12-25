@@ -591,7 +591,7 @@ export class FinanceService {
       const transactionPayload=payload as StoredTransactionCommand;
       if(transactionPayload.version!==1||transactionPayload.intent.entityId!==command.entity_id||await sha256Hex(JSON.stringify(transactionPayload.intent))!==command.payload_hash)
         throw new Error("Stored transaction command failed its integrity check.");
-      const {intent}=payload;
+      const {intent}=transactionPayload;
       entityId=intent.entityId;
       entry={
         id:transactionPayload.journalEntryId,entityId:intent.entityId,idempotencyKey:command.idempotency_key,

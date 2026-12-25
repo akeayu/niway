@@ -11,7 +11,7 @@ import type { SqliteDatabase } from "../storage/sqlite.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 
 export type SqlValue = string | number | bigint | null;
-export interface AccountingSqliteAccountingSqliteExecutor {
+export interface AccountingSqliteExecutor {
   run(sql: string, values?: readonly SqlValue[]): Promise<number>;
   get<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<T | null>;
   all<T extends object>(sql: string, values?: readonly SqlValue[]): Promise<readonly T[]>;

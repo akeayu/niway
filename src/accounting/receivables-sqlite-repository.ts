@@ -1,7 +1,7 @@
 import type { AccountingJournalCommand, AccountingScope, CurrencyPolicy } from "./contracts.js";
-import { makeAccountingUnitOfWork, type AccountingSqliteExecutor } from "./sqlite-repository.js";
+import { makeAccountingUnitOfWork, type AccountingSqliteExecutor, type SqlValue } from "./sqlite-repository.js";
 import { postAccountingJournalCommandInUnit } from "./posting-service.js";
-import type { AsyncSqliteDatabase, SqlValue } from "../storage/capacitor.js";
+import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import type { BusinessParty, PaymentAllocation, ReceivablesAuditEvent, ReceivablesDocument, ReceivablesDocumentLine, ReceivablesReceipt, ReceivablesRepository, ReceivablesUnitOfWork } from "./receivables-contracts.js";
 
 type Row=Record<string,any>;

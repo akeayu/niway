@@ -40,7 +40,7 @@ jobs:
           echo "::add-mask::$DATABASE_URL"
           echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
           echo "Resolved the isolated Neon E2E branch connection (value masked)."
-      - name: Start API with temporary tsx runner and verify health
+      - name: Start API through the permanent package runtime and verify health
         shell: bash
         env:
           NODE_ENV: development
@@ -56,7 +56,7 @@ jobs:
           SMTP_FROM: no-reply@myfin.test
         run: |
           set -euo pipefail
-          npx --yes tsx@latest src/server.ts > /tmp/niway-api.log 2>&1 &
+          npm run start:api > /tmp/niway-api.log 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
           ready=0

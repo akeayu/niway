@@ -143,6 +143,53 @@ describe("durable finance accounts and transactions",()=>{
     expect(entries.filter(entry=>entry.id===original.id||entry.id===reversal.id)).toHaveLength(2);
   });
 
+  it("holds correction reversals for independent approval and recovers after checker approval",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"income",amount:"45.00",accountId:cash,category:"Approval base",effectiveDate:"2026-12-10",idempotencyKey:"reverse-approval-base-01"});
+    native.prepare("UPDATE accounting_approval_policies SET version='reverse-mc-v2',require_maker_checker=1,minimum_approvals=1,allow_self_approval=0,effective_from='2026-12-01' WHERE policy_id='policy-personal'").run();
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-11","reverse-approval-command-01")).rejects.toThrow(/pending approval/i);
+    const command=native.prepare("SELECT command_id FROM finance_commands WHERE idempotency_key=?").get("reverse-approval-command-01") as {command_id:string};
+    expect(native.prepare("SELECT status FROM accounting_command_receipts WHERE command_id=?").get(command.command_id)).toMatchObject({status:"pending_approval"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE reverses_entry_id=? AND status='posted'").get(original.id)).toMatchObject({count:0});
+    native.prepare("INSERT INTO accounting_approval_decisions(decision_id,command_id,actor_id,outcome,reason,decided_at,policy_version) VALUES(?,?,?,?,?,?,?)")
+      .run("reverse-checker-decision-01",command.command_id,"independent-checker","approved","Correction reviewed","2026-12-24T12:00:00Z","reverse-mc-v2");
+    const recovery=await service.recoverPendingTransactions();
+    expect(recovery).toEqual({processed:1,failed:0});
+    expect(native.prepare("SELECT status,journal_entry_id FROM finance_commands WHERE command_id=?").get(command.command_id)).toMatchObject({status:"posted"});
+    expect(native.prepare("SELECT status FROM accounting_command_receipts WHERE command_id=?").get(command.command_id)).toMatchObject({status:"posted"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE reverses_entry_id=? AND status='posted'").get(original.id)).toMatchObject({count:1});
+  });
+
+  it("rolls back a correction reversal atomically and recovers it without a duplicate",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"expense",amount:"18.25",accountId:cash,category:"Rollback base",effectiveDate:"2026-12-10",idempotencyKey:"reverse-rollback-base-01"});
+    native.exec(`CREATE TRIGGER interrupt_reversal_receipt BEFORE UPDATE OF status ON finance_commands
+      WHEN NEW.status='posted' AND NEW.command_type='transaction.reverse' BEGIN SELECT RAISE(ABORT,'simulate reversal interruption'); END`);
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-11","reverse-rollback-command-01")).rejects.toThrow(/simulate reversal interruption/i);
+    const command=native.prepare("SELECT command_id,status FROM finance_commands WHERE idempotency_key=?").get("reverse-rollback-command-01") as {command_id:string;status:string};
+    expect(command.status).toBe("pending");
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get("reverse-rollback-command-01")).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_command_receipts WHERE command_id=?").get(command.command_id)).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_posted_journals WHERE idempotency_key=?").get("reverse-rollback-command-01")).toMatchObject({count:0});
+    native.exec("DROP TRIGGER interrupt_reversal_receipt");
+    const restarted=new FinanceService(new AsyncNodeSqlite(native));
+    expect(await restarted.recoverPendingTransactions()).toEqual({processed:1,failed:0});
+    const recovered=await restarted.reverseTransaction("personal",original.id,"2026-12-11","reverse-rollback-command-01");
+    expect(recovered.reversesEntryId).toBe(original.id);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE reverses_entry_id=? AND status='posted'").get(original.id)).toMatchObject({count:1});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_posted_journals WHERE idempotency_key=?").get("reverse-rollback-command-01")).toMatchObject({count:1});
+  });
+
+  it("rejects correction reversals in closed fiscal periods without partial posting",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"income",amount:"12.00",accountId:cash,category:"Closed period base",effectiveDate:"2026-12-10",idempotencyKey:"reverse-closed-base-01"});
+    native.prepare("UPDATE accounting_fiscal_periods SET status='closed',version=version+1 WHERE period_id='period-personal'").run();
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-11","reverse-closed-period-01")).rejects.toThrow(/Fiscal period is closed/i);
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get("reverse-closed-period-01")).toMatchObject({status:"pending"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM accounting_command_receipts WHERE idempotency_key=?").get("reverse-closed-period-01")).toMatchObject({count:0});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE reverses_entry_id=? AND status='posted'").get(original.id)).toMatchObject({count:0});
+  });
+
   it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
     const fresh=new DatabaseSync(":memory:");
     await migrate(fresh);

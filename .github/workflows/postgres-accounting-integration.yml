@@ -4,7 +4,7 @@ on:
     branches:
       - feat/ar-invoice-lifecycle
 concurrency:
-  group: niway-accounting-${{ github.event.pull_request.head.ref || github.ref }}
+  group: niway-accounting-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: false
 permissions:
   contents: read

@@ -1,0 +1,43 @@
+name: NIWAY Neon production configuration
+on:
+  push:
+    branches:
+      - feat/ar-invoice-lifecycle
+concurrency:
+  group: niway-accounting-${{ github.ref_name }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  neon-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: odd-hall-91269591
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Neon credential is present without printing it
+        shell: bash
+        run: |
+          if [ -z "${NEON_API_KEY}" ]; then
+            echo "::error::NEON_API_KEY repository secret is missing."
+            exit 1
+          fi
+          echo "NEON_API_KEY is present."
+      - name: Initialize Neon project configuration
+        run: npx --yes neon@latest init -y --no-agent-setup --org-id org-cool-field-76329641 --project-id "$NEON_PROJECT_ID" --branch production --services postgres
+      - name: Preview production configuration
+        run: npx --yes neon@latest config plan --project-id "$NEON_PROJECT_ID" --branch production
+      - name: Apply Neon configuration
+        run: npx --yes neon@latest deploy --project-id "$NEON_PROJECT_ID" --branch production --no-env-pull
+      - name: Remove temporary Neon environment files
+        if: always()
+        shell: bash
+        run: |
+          rm -f .env .env.local

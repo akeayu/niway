@@ -1,0 +1,113 @@
+import type { AccountingJournalCommand, AccountingScope, CurrencyAmount } from "./contracts.js";
+import type { AccountingCommandPostResult } from "./posting-service.js";
+import { documentLineTotal, validateDocumentDates, validateDocumentLine, validateParty, type BusinessParty, type PaymentAllocation, type ReceivablesDocument, type ReceivablesDocumentLine, type ReceivablesReceipt, type ReceivablesRepository } from "./receivables-contracts.js";
+
+export interface CreatePartyInput extends Omit<BusinessParty,"createdAt"|"status">{readonly status?:"active"|"inactive";}
+export interface CreateInvoiceInput {
+  readonly id:string;readonly scope:AccountingScope;readonly partyId:string;readonly documentNumber:string;
+  readonly issueDate:string;readonly dueDate:string;readonly effectiveDate:string;readonly recordedAt:string;
+  readonly calendarSystem:"ETHIOPIAN"|"GREGORIAN";readonly calendarAlgorithmVersion:string;
+  readonly currency:string;readonly currencyPolicyVersion:string;readonly currencyScale:number;
+  readonly idempotencyKey:string;readonly createdBy:string;readonly receivableAccountId:string;
+  readonly lines:readonly Omit<ReceivablesDocumentLine,"documentId">[];readonly memo?:string;
+}
+export interface CreateCreditNoteInput extends Omit<CreateInvoiceInput,"receivableAccountId">{readonly originalInvoiceId:string;}
+export interface ReceivePaymentInput {
+  readonly id:string;readonly scope:AccountingScope;readonly partyId:string;readonly documentNumber:string;
+  readonly currency:string;readonly currencyPolicyVersion:string;readonly currencyScale:number;
+  readonly amountMinor:string;readonly cashAccountId:string;readonly effectiveDate:string;readonly recordedAt:string;
+  readonly calendarSystem:"ETHIOPIAN"|"GREGORIAN";readonly calendarAlgorithmVersion:string;
+  readonly idempotencyKey:string;readonly createdBy:string;
+  readonly allocations:readonly {readonly invoiceId:string;readonly amountMinor:string}[];
+}
+export interface ReceivablesServiceOptions{readonly now?:()=>string;readonly id?:()=>string;}
+const safeKey=(v:string)=>{const k=v.trim();if(!/^[A-Za-z0-9:_-]{8,128}$/.test(k))throw new Error("A stable 8–128 character idempotency key is required.");return k;};
+const safeId=(v:string,l:string)=>{if(!/^[A-Za-z0-9:_-]{2,128}$/.test(v))throw new Error(l+" is invalid.");};
+const positive=(v:string,l:string)=>{if(!/^[1-9][0-9]*$/.test(v))throw new Error(l+" must be a positive integer minor-unit amount.");};
+const sum=(xs:readonly bigint[])=>xs.reduce((a,b)=>a+b,0n);
+const amt=(c:string,p:string,s:number,n:bigint):CurrencyAmount=>({currency:c as CurrencyAmount["currency"],currencyPolicyVersion:p,scale:s,minorUnits:n.toString()});
+const jline=(accountId:string,c:string,p:string,s:number,side:"debit"|"credit",n:bigint)=>({accountId,transactionDebit:amt(c,p,s,side==="debit"?n:0n),transactionCredit:amt(c,p,s,side==="credit"?n:0n),functionalDebit:amt(c,p,s,side==="debit"?n:0n),functionalCredit:amt(c,p,s,side==="credit"?n:0n),dimensions:{module:"accounts-receivable"}});
+function invoiceCommand(d:ReceivablesDocument,ls:readonly ReceivablesDocumentLine[],actorId:string):AccountingJournalCommand{
+ const credit=d.kind==="credit_note",lines=[jline(d.receivableAccountId!,d.currency,d.currencyPolicyVersion,d.currencyScale,credit?"credit":"debit",BigInt(d.totalMinor))];
+ for(const l of ls){lines.push(jline(l.revenueAccountId,d.currency,d.currencyPolicyVersion,d.currencyScale,credit?"debit":"credit",BigInt(l.netAmount.minorUnits)));if(l.taxAmount&&l.taxLiabilityAccountId)lines.push(jline(l.taxLiabilityAccountId,d.currency,d.currencyPolicyVersion,d.currencyScale,credit?"debit":"credit",BigInt(l.taxAmount.minorUnits)));}
+ return{schemaVersion:1,commandId:d.id+":posting",idempotencyKey:d.idempotencyKey,scope:d.scope,effectiveDate:d.effectiveDate,recordedAt:d.recordedAt,calendarInput:{system:d.calendarSystem,algorithmVersion:d.calendarAlgorithmVersion},source:{module:"accounts_receivable",recordType:credit?"credit_note":"invoice",recordId:d.id,documentId:d.id},actorId,lines};
+}
+function receiptCommand(r:ReceivablesReceipt,allocs:readonly PaymentAllocation[],invoices:readonly ReceivablesDocument[],actor:string):AccountingJournalCommand{
+ const total=sum(allocs.map(a=>BigInt(a.amountMinor))),lines=[jline(r.cashAccountId,r.currency,r.currencyPolicyVersion,r.currencyScale,"debit",total)];
+ for(const invoice of invoices)lines.push(jline(invoice.receivableAccountId!,r.currency,r.currencyPolicyVersion,r.currencyScale,"credit",sum(allocs.filter(a=>a.invoiceId===invoice.id).map(a=>BigInt(a.amountMinor)))));
+ return{schemaVersion:1,commandId:r.id+":posting",idempotencyKey:r.idempotencyKey,scope:r.scope,effectiveDate:r.effectiveDate,recordedAt:r.recordedAt,calendarInput:{system:r.calendarSystem,algorithmVersion:r.calendarAlgorithmVersion},source:{module:"accounts_receivable",recordType:"customer_receipt",recordId:r.id},actorId:actor,lines};
+}
+export class ReceivablesService{
+ private readonly now:()=>string;private readonly id:()=>string;
+ constructor(private readonly repo:ReceivablesRepository,o:ReceivablesServiceOptions={}){this.now=o.now??(()=>new Date().toISOString());this.id=o.id??(()=>globalThis.crypto.randomUUID());}
+ async createParty(i:CreatePartyInput):Promise<BusinessParty>{
+  const p:BusinessParty={...i,status:i.status??"active",createdAt:this.now()};validateParty(p);
+  await this.repo.transaction(async u=>{await u.insertParty(p);await u.appendAuditEvent({id:this.id(),scope:p.scope,aggregateType:"party",aggregateId:p.id,eventType:"party.created",actorId:p.createdBy,occurredAt:p.createdAt,metadata:{kind:p.kind}});});return p;
+ }
+ async createInvoice(i:CreateInvoiceInput):Promise<ReceivablesDocument>{
+  const d=this.makeDoc(i,"invoice",sumLines(i).toString());const ls=i.lines.map(l=>({...l,documentId:i.id}));
+  return this.repo.transaction(async u=>{const p=await u.findParty(i.scope,i.partyId);if(!p||p.status!=="active"||!(p.kind==="customer"||p.kind==="both"))throw new Error("An active customer party is required.");
+   const old=await u.findDocumentByIdempotency(i.scope,d.idempotencyKey);if(old){if(old.id!==d.id||old.totalMinor!==d.totalMinor||old.partyId!==d.partyId)throw new Error("Invoice idempotency key conflicts with another document.");return old;}
+   await u.insertDocument(d);await u.insertDocumentLines(ls);await u.appendAuditEvent({id:this.id(),scope:d.scope,aggregateType:"document",aggregateId:d.id,eventType:"invoice.draft_created",actorId:d.createdBy,occurredAt:d.recordedAt,metadata:{totalMinor:d.totalMinor,currency:d.currency}});return d;});
+ }
+ async createCreditNote(i:CreateCreditNoteInput):Promise<ReceivablesDocument>{
+  const key=safeKey(i.idempotencyKey);safeId(i.id,"Credit note ID");validateDocumentDates(i.issueDate,i.dueDate,i.effectiveDate);
+  const lines=i.lines.map(l=>({...l,documentId:i.id}));for(const l of lines)validateDocumentLine(l,i.currency,i.currencyPolicyVersion,i.currencyScale);
+  const total=sum(lines.map(documentLineTotal));if(total<=0n)throw new Error("Credit note total must be positive.");
+  return this.repo.transaction(async u=>{const original=await u.findDocument(i.scope,i.originalInvoiceId);if(!original||original.kind!=="invoice"||!["issued","partially_settled","settled"].includes(original.status))throw new Error("Credit note requires an issued invoice in this accounting scope.");
+   if(original.partyId!==i.partyId||original.currency!==i.currency||original.currencyPolicyVersion!==i.currencyPolicyVersion)throw new Error("Credit note party and currency policy must match the original invoice.");
+   const originals=await u.listDocumentLines(original.id),byId=new Map(originals.map(l=>[l.id,l]));
+   for(const l of lines){if(!l.originalLineId||!byId.has(l.originalLineId))throw new Error("Each credit note line must reference an original invoice line.");const src=byId.get(l.originalLineId)!;
+    if(src.revenueAccountId!==l.revenueAccountId||src.taxLiabilityAccountId!==l.taxLiabilityAccountId)throw new Error("Credit note accounts must match the original invoice line.");
+    if(BigInt(await u.sumIssuedCredits(src.id))+documentLineTotal(l)>documentLineTotal(src))throw new Error("Cumulative credit notes cannot exceed the original invoice line.");}
+   const d=this.makeDoc(i,"credit_note",total.toString(),original.id,original.receivableAccountId);
+   await u.insertDocument(d);await u.insertDocumentLines(lines);await u.appendAuditEvent({id:this.id(),scope:d.scope,aggregateType:"document",aggregateId:d.id,eventType:"credit_note.draft_created",actorId:d.createdBy,occurredAt:d.recordedAt,metadata:{originalInvoiceId:original.id,totalMinor:d.totalMinor}});return d;});
+ }
+ private makeDoc(i:CreateInvoiceInput|CreateCreditNoteInput,kind:"invoice"|"credit_note",total:string,original?:string,ar?:string):ReceivablesDocument{
+  const key=safeKey(i.idempotencyKey);safeId(i.id,"Document ID");safeId(i.partyId,"Party ID");validateDocumentDates(i.issueDate,i.dueDate,i.effectiveDate);
+  if(!i.documentNumber.trim()||!i.createdBy.trim()||!i.currencyPolicyVersion.trim()||!/^[A-Z]{3}$/.test(i.currency)||!Number.isInteger(i.currencyScale)||i.currencyScale<0||i.currencyScale>6)throw new Error("Document number, creator or currency precision policy is invalid.");
+  const receivable=kind==="invoice"?(i as CreateInvoiceInput).receivableAccountId:ar;if(!receivable?.trim())throw new Error("Receivable control account is required.");
+  return{id:i.id,scope:i.scope,kind,partyId:i.partyId,documentNumber:i.documentNumber,status:"draft",issueDate:i.issueDate,dueDate:i.dueDate,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,totalMinor:total,idempotencyKey:key,createdBy:i.createdBy,receivableAccountId:receivable,...(original?{originalDocumentId:original}:{}),...(i.memo?{memo:i.memo}:{})};
+ }
+ async issueInvoice(s:AccountingScope,id:string,actor:string){return this.issueSalesDocument(s,id,actor,"invoice");}
+ async issueCreditNote(s:AccountingScope,id:string,actor:string){return this.issueSalesDocument(s,id,actor,"credit_note");}
+ private async issueSalesDocument(s:AccountingScope,id:string,actor:string,kind:"invoice"|"credit_note"):Promise<ReceivablesDocument>{
+  return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||d.kind!==kind)throw new Error("Sales document not found in this accounting scope.");if(d.status!=="draft"&&d.status!=="pending_approval")throw new Error("Only a draft or pending-approval document can be issued.");
+   const result=await u.postAccountingCommand(invoiceCommand(d,await u.listDocumentLines(id),d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
+   if(!await u.updateDocument(next,d.status))throw new Error("Document changed concurrently; retry issuance.");
+   await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"document",aggregateId:id,eventType:next.status==="issued"?kind+".issued":kind+".pending_approval",actorId:actor,occurredAt:this.now(),metadata:{postingStatus:result.status}});
+   await u.enqueueOutboxEvent({idempotencyKey:"ar-document:"+id+":"+next.status,aggregateId:id,eventType:"receivables.document."+next.status,occurredAt:this.now(),payload:{documentId:id,status:next.status}});return next;});
+ }
+ async resumePendingSalesDocument(s:AccountingScope,id:string,checker:string):Promise<ReceivablesDocument>{
+  return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||!["invoice","credit_note"].includes(d.kind)||d.status!=="pending_approval")throw new Error("Pending sales document not found.");
+   const result:AccountingCommandPostResult=await u.postAccountingCommand(invoiceCommand(d,await u.listDocumentLines(id),d.createdBy));const next={...d,status:result.status==="pending_approval"?"pending_approval" as const:"issued" as const};
+   if(!await u.updateDocument(next,"pending_approval"))throw new Error("Pending document changed concurrently.");
+   await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"document",aggregateId:id,eventType:"sales_document.approval_replayed",actorId:checker,occurredAt:this.now(),metadata:{postingStatus:result.status}});return next;});
+ }
+ async voidDraft(s:AccountingScope,id:string,actor:string,reason:string):Promise<ReceivablesDocument>{
+  if(!reason.trim())throw new Error("A reason is required to void a draft.");return this.repo.transaction(async u=>{const d=await u.findDocument(s,id);if(!d||!["invoice","credit_note"].includes(d.kind)||d.status!=="draft")throw new Error("Only an unissued sales draft can be voided; issued documents require a credit note.");
+   const next={...d,status:"voided" as const};if(!await u.updateDocument(next,"draft"))throw new Error("Document changed concurrently.");await u.appendAuditEvent({id:this.id(),scope:s,aggregateType:"document",aggregateId:id,eventType:"document.voided",actorId:actor,occurredAt:this.now(),metadata:{reason}});return next;});
+ }
+ async receivePayment(i:ReceivePaymentInput):Promise<ReceivablesReceipt>{
+  safeKey(i.idempotencyKey);safeId(i.id,"Receipt ID");positive(i.amountMinor,"Receipt amount");if(!i.allocations.length)throw new Error("A receipt requires at least one invoice allocation.");
+  for(const a of i.allocations)positive(a.amountMinor,"Allocation amount");
+  const allocated=sum(i.allocations.map(a=>BigInt(a.amountMinor)));if(allocated!==BigInt(i.amountMinor))throw new Error("For this release, the full receipt must be allocated; unapplied customer advances require a separately configured liability account.");
+  return this.repo.transaction(async u=>{const prior=await u.findReceiptByIdempotency(i.scope,i.idempotencyKey);if(prior){if(prior.id!==i.id||prior.amountMinor!==i.amountMinor)throw new Error("Receipt idempotency key conflicts with another receipt.");return prior;}
+   const p=await u.findParty(i.scope,i.partyId);if(!p||p.status!=="active"||!(p.kind==="customer"||p.kind==="both"))throw new Error("An active customer party is required.");
+   const invoices:ReceivablesDocument[]=[];for(const a of i.allocations){const d=await u.findDocument(i.scope,a.invoiceId);if(!d||d.kind!=="invoice"||!["issued","partially_settled"].includes(d.status))throw new Error("Allocation target must be an issued, unsettled invoice in this scope.");
+    if(d.partyId!==i.partyId||d.currency!==i.currency||d.currencyPolicyVersion!==i.currencyPolicyVersion||d.currencyScale!==i.currencyScale)throw new Error("Payment party and currency precision must match every invoice.");
+    if(BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id))+BigInt(a.amountMinor)>BigInt(d.totalMinor))throw new Error("Allocation exceeds invoice remaining balance.");invoices.push(d);}
+   const r:ReceivablesReceipt={id:i.id,scope:i.scope,partyId:i.partyId,documentNumber:i.documentNumber,status:"posted",currency:i.currency,currencyPolicyVersion:i.currencyPolicyVersion,currencyScale:i.currencyScale,amountMinor:i.amountMinor,cashAccountId:i.cashAccountId,effectiveDate:i.effectiveDate,recordedAt:i.recordedAt,calendarSystem:i.calendarSystem,calendarAlgorithmVersion:i.calendarAlgorithmVersion,idempotencyKey:i.idempotencyKey,createdBy:i.createdBy};
+   const allocs:PaymentAllocation[]=i.allocations.map((a,n)=>({id:this.id(),receiptId:i.id,invoiceId:a.invoiceId,amountMinor:a.amountMinor,status:"pending",idempotencyKey:i.idempotencyKey+":"+n}));
+   const posting=await u.postAccountingCommand(receiptCommand(r,allocs,invoices,i.createdBy));const saved={...r,status:posting.status==="pending_approval"?"pending_approval" as const:"posted" as const};
+   await u.insertReceipt(saved);await u.insertAllocations(allocs);if(posting.status!=="pending_approval"){await u.updateAllocationsStatus(i.id,"pending","posted");
+    for(const d of invoices){const paid=BigInt(await u.sumPostedAllocations(d.id))+BigInt(await u.sumIssuedCredits(d.id));const status=paid>=BigInt(d.totalMinor)?"settled" as const:"partially_settled" as const;if(d.status!==status&&!await u.updateDocument({...d,status},d.status))throw new Error("Invoice settlement state changed concurrently.");}}
+   await u.appendAuditEvent({id:this.id(),scope:i.scope,aggregateType:"receipt",aggregateId:i.id,eventType:"receipt."+saved.status,actorId:i.createdBy,occurredAt:this.now(),metadata:{amountMinor:i.amountMinor,allocationCount:allocs.length}});
+   await u.enqueueOutboxEvent({idempotencyKey:"ar-receipt:"+i.id,aggregateId:i.id,eventType:"receivables.receipt."+saved.status,occurredAt:this.now(),payload:{receiptId:i.id,amountMinor:i.amountMinor}});return saved;});
+ }
+}
+function sumLines(i:CreateInvoiceInput):bigint{
+ safeKey(i.idempotencyKey);safeId(i.id,"Invoice ID");safeId(i.partyId,"Party ID");validateDocumentDates(i.issueDate,i.dueDate,i.effectiveDate);
+ if(!i.lines.length)throw new Error("An invoice requires at least one line.");for(const l of i.lines)validateDocumentLine({...l,documentId:i.id},i.currency,i.currencyPolicyVersion,i.currencyScale);
+ const total=sum(i.lines.map(documentLineTotal));if(total<=0n)throw new Error("Invoice total must be positive.");return total;
+}

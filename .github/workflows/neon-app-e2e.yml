@@ -45,7 +45,7 @@ jobs:
           echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
           echo "Resolved the isolated Neon test-branch connection (value masked)."
       - name: Run PostgreSQL and mail-provider integration tests on the isolated branch
-        run: npx vitest run tests/postgres-runtime.integration.test.ts tests/postgres-accounting.integration.test.ts tests/postgres-receivables.integration.test.ts tests/smtp-delivery.integration.test.ts tests/brevo-delivery.integration.test.ts --maxWorkers=1 --minWorkers=1
+        run: npx vitest run tests/postgres-runtime.integration.test.ts tests/postgres-accounting.integration.test.ts tests/postgres-receivables.integration.test.ts tests/smtp-delivery.integration.test.ts tests/brevo-delivery.integration.test.ts --maxWorkers=1 --minWorkers=1 --testTimeout=30000 --hookTimeout=30000
       - name: Start API and verify Neon-backed health and migration ledger
         shell: bash
         env:
